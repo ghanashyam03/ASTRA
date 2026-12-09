@@ -100,29 +100,36 @@ Spacecraft drag ($C_d$) is treated as isotropic and constant, ignoring orientati
 
 ```text
 astra/
+├── config/                           # Logging and application settings (YAML)
 ├── data/
-│   └── benchmarks/
-│       └── earth_mars_2031.yaml      # Reference Mission Specification
+│   ├── benchmarks/                   # Reference mission specifications (YAML/JSON)
+│   └── spice_kernels/                # SPICE kernels (downloaded, not versioned)
 ├── docs/
-│   ├── design/
-│   │   └── cr3bp_design.md           # CR3BP Propagator Design Specification
-│   └── physics_limitations.md        # Comprehensive Physics Core Limitations
+│   ├── architecture/                 # Engineering handbook
+│   ├── audits/                       # Neural surrogate and validation audits
+│   ├── design/                       # Design specifications (e.g. CR3BP)
+│   ├── validation/                   # Historical-mission validation reports
+│   └── benchmarks.md                 # Canonical benchmark registry
+├── scripts/                          # Kernel download and validation helpers
 ├── src/
 │   └── astra/
+│       ├── api/                      # FastAPI app, routes, schemas, middleware
+│       ├── constraints/              # Physical, propellant and temporal constraints
+│       ├── data/                     # Ephemeris cache, DuckDB storage, replay manifests
 │       ├── dsl/                      # Mission DSL, Parser, Schema, Compiler
 │       ├── explainability/           # Delta-V breakdowns, window rationales, constraints
-│       ├── optimization/             # Porkchop computation, Bayesian optimizer, Search Space
+│       ├── neural/                   # Feasibility classifier, PINN surrogates, audits
+│       ├── optimization/             # Bayesian/hybrid/MCTS optimizers, chain solver, Pareto
 │       ├── physics/                  # Lambert Solver, Ephemeris Engine, Propagator, CR3BP
-│       │   ├── forces/               # Modular force models (Gravity, J2, SRP, Drag)
-│       │   └── cr3bp.py              # CR3BP Physics Core Implementation
-│       └── state/                    # Spacecraft, Trajectory, and Orbital Primitives
+│       │   └── forces/               # Modular force models (Gravity, J2, SRP, Drag, 3rd body)
+│       ├── state/                    # Spacecraft, Trajectory, and Orbital Primitives
+│       ├── visualization/            # Render data, porkchop plots, sensitivity analysis
+│       └── cli.py                    # `astra` command-line entry point
 └── tests/
-    ├── integration/                  # End-to-End Optimization integration tests
-    └── unit/
-        ├── dsl/                      # Mission DSL Unit Tests
-        ├── explainability/           # Explainability Unit Tests
-        ├── physics/                  # Physics Core Unit Tests
-        └── state/                    # Primitive Primitives Unit Tests
+    ├── benchmark/                    # Historical-mission and performance benchmarks
+    ├── integration/                  # API and end-to-end optimization tests
+    ├── regression/                   # Known-infeasible flyby regression cases
+    └── unit/                         # Unit tests mirroring the src/astra layout
 ```
 
 ---
@@ -130,16 +137,32 @@ astra/
 ## Quickstart & Commands
 
 ### 1. Developer Setup
-Standard Python environments are managed via the high-performance `uv` package manager:
+Python environments (Python 3.11+) are managed with the [`uv`](https://docs.astral.sh/uv/) package manager:
 ```powershell
-# Run the entire automated test suite (26 unit and integration tests)
-uv run pytest -v
+# Install the package with all optional and development dependencies
+uv sync --all-extras --dev
+
+# Download the required SPICE kernels (de440.bsp, naif0012.tls, pck00011.tpc, ~120 MB)
+uv run python scripts/download_kernels.py
+
+# Install the git pre-commit hooks (ruff, ruff-format, mypy)
+uv run pre-commit install
+```
+
+Quality gates (the same checks run in CI):
+```powershell
+# Run the fast test suite (skips long-running benchmarks)
+uv run pytest -m "not slow"
+
+# Run the complete test suite, including slow benchmarks
+uv run pytest
 
 # Check code styling and lint compliance
 uv run ruff check src tests
+uv run ruff format --check src tests
 
 # Verify strict type annotations
-uv run mypy src tests
+uv run mypy src
 ```
 
 ### 2. Parse & Compile a Mission
@@ -342,7 +365,7 @@ ASTRA computes advanced analytics on Pareto-optimal fronts and individual trajec
 
 $$\frac{\partial (\Delta v)}{\partial x} \approx \frac{f(x + \Delta x) - f(x - \Delta x)}{2 \Delta x}$$
 
-    Robust bounds gracefully catch infeasible space exceptions, returning status metadata instead of failing.
+Robust bounds gracefully catch infeasible space exceptions, returning status metadata instead of failing.
 
 ---
 
@@ -369,15 +392,28 @@ ASTRA exposes a standard, high-performance FastAPI web application layer to quer
 
 ### Current Supported Endpoints
 *   `GET /v1/health` - Inspect ASTRA service status and see if SPICE ephemeris engine is loaded.
+*   `GET /v1/metrics` - Runtime metrics: active job count, ephemeris cache statistics, and stored trajectory/run counts.
 *   `POST /v1/missions/optimize` - Queue an asynchronous Bayesian trajectory optimization job using a YAML mission specification string.
 *   `GET /v1/missions/{job_id}/status` - Poll optimization job status (`queued`, `running`, `complete`, `failed`).
 *   `GET /v1/missions/{job_id}/result` - Retrieve the complete optimization result dictionary once completed.
 *   `GET /v1/missions/{id}/sensitivity` - Retrieve central finite-difference sensitivities (time of flight and departure epoch) for the best trajectory of a completed job.
 *   `GET /v1/missions/{id}/pareto-metrics` - Retrieve Plotly-ready Pareto frontier coordinates, 2D hypervolume area, and Pareto spread diversity metrics for a completed job.
+*   `GET /v1/missions/{id}/summary` - Retrieve a high-level mission summary (route, total Δv, duration, per-leg breakdown, optimizer statistics) for a completed job.
 *   `GET /v1/trajectories/{trajectory_id}` - Fetch a stored trajectory record from DuckDB.
 *   `GET /v1/trajectories/{trajectory_id}/explanation` - Retrieve the explainability trace details associated with a trajectory.
 *   `GET /v1/bodies/{body_name}/state` - Query double-precision state vector positions/velocities relative to the Sun.
 *   `POST /v1/windows/porkchop` - Compute a detailed launch/arrival time-of-flight porkchop energy grid.
+
+### Running the API
+```powershell
+# Local development server
+uv run uvicorn astra.api.app:app --reload
+
+# Container (download the SPICE kernels first; they are copied into the image)
+docker build -t astra .
+docker run -p 8000:8000 astra
+```
+Interactive OpenAPI documentation is served at `http://localhost:8000/docs`.
 
 ### Current Visualization Capabilities (`astra.visualization`)
 *   **3D Trajectory Rendering Data**: Integrates astronomical-unit scaling to serialize spacecraft coordinates, maneuver epoch vectors, and planetary tracks into beautiful, browser-ready structures (`build_render_data()`).
@@ -418,10 +454,9 @@ ASTRA provides a robust scientific reproducibility workflow using JSON-based rep
 ### 3. Replay CLI Workflow
 You can save and replay optimization runs directly from the command line:
 
-* **Save a Manifest after Optimization**:
+* **Save a Manifest after Optimization** (the manifest records the strategy, so a replay reruns the same optimizer):
   ```powershell
-  uv run astra optimize data/benchmarks/earth_mars_2031.yaml \
-      --trials 500 --time-limit 60 --save-manifest data/benchmarks/test_manifest.json
+  uv run astra optimize data/benchmarks/earth_mars_2031.yaml --trials 500 --time-limit 60 --save-manifest data/benchmarks/test_manifest.json
   ```
 
 * **Deterministic Replay from a Manifest**:
@@ -576,7 +611,7 @@ $$UCT = \frac{Q(s, a)}{N(s, a)} + C \times \sqrt{\frac{\ln N(s)}{N(s, a)}}$$
 
 $$\text{Reward} = 1.0 - \frac{\Delta v_{\text{total}}}{\Delta v_{\text{budget}}}$$
 
-    Infeasible or incomplete sequences receive a reward of $0.0$, ensuring the planner prioritizes successful arrivals.
+Infeasible or incomplete sequences receive a reward of $0.0$, ensuring the planner prioritizes successful arrivals.
 
 ---
 
@@ -614,7 +649,7 @@ For a detailed breakdown of every benchmark currently supported, physical assump
 
 ## Optimization Strategies
 
-ASTRA supports 6 trajectory optimization strategies tailored for different planetary geometries, search space dimensions, and runtime constraints:
+ASTRA supports 7 trajectory optimization strategies tailored for different planetary geometries, search space dimensions, and runtime constraints:
 
 1. **Bayesian Optimization (`bayesian`)**: Trajectory search powered by Tree-structured Parzen Estimators (TPE) via Optuna to navigate multi-dimensional launch windows.
 2. **Hybrid Optimization (`hybrid`)**: Combines global Bayesian exploration with local gradient-based optimization (L-BFGS-B) to refine the top candidate trajectory windows.
@@ -652,10 +687,3 @@ uv run pytest tests/benchmark/test_full_system_acceptance.py -v -m slow
 | 14 | Voyager 2 Grand Tour (1977) | Historical Mission-Inspired | Multi-leg gated chain optimizer test for giant planets (Correctly Non-convergent due to search space complexity and sensitivity) |
 | 15 | Instantaneous-Flyby Approximation | Analytical & Physics | Numerical comparison of closed-form Rodrigues rotation vs RK45 integration (Discrepancy < 1e-5 deg) |
 | 16 | SOI Crossing Displacement Ratio | Analytical & Physics | Screening check comparing planet displacement inside SOI against SOI radius itself (Mercury max ratio, Neptune min ratio; robust trend across epochs) |
-
-
-
-
-
-
-

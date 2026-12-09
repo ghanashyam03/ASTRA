@@ -11,7 +11,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from astra.api.dependencies import get_kernel
+from astra import __version__
+from astra.api.dependencies import _jobs, get_kernel, get_store
 from astra.api.schemas.responses import HealthResponse
 from astra.physics.kernel import PhysicsKernel
 
@@ -24,7 +25,7 @@ async def health(kernel: PhysicsKernel = Depends(get_kernel)) -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="ASTRA",
-        version="0.1.0",
+        version=__version__,
         spice_loaded=kernel is not None and kernel._kernels_loaded,
     )
 
@@ -32,11 +33,9 @@ async def health(kernel: PhysicsKernel = Depends(get_kernel)) -> HealthResponse:
 @router.get("/v1/metrics")
 async def metrics() -> dict[str, Any]:
     """Return runtime metrics: uptime, job counts, cache hit rate, storage stats."""
-    from astra.api.app import _jobs, get_kernel, get_store
-
     result: dict[str, Any] = {
         "service": "ASTRA",
-        "version": "0.1.0",
+        "version": __version__,
     }
 
     try:

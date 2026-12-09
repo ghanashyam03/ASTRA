@@ -26,6 +26,11 @@ def cmd_optimize(args: argparse.Namespace) -> int:
     kernel = PhysicsKernel(args.kernels).load()
 
     manifest = None
+    strategy = getattr(args, "strategy", "bayesian")
+    if getattr(args, "neural", False) and strategy == "bayesian":
+        strategy = "neural"
+    pretrain = args.pretrain
+
     if args.replay:
         logger.info(f"Replaying optimization from manifest: {args.replay}")
         manifest = ReplayManifest.load(Path(args.replay))
@@ -40,6 +45,9 @@ def cmd_optimize(args: argparse.Namespace) -> int:
         mission.seed = manifest.seed
         trials = manifest.n_trials
         time_limit = manifest.time_limit_seconds
+        # Manifests written before strategy tracking default to Bayesian.
+        strategy = str(manifest.extra.get("strategy", "bayesian"))
+        pretrain = int(manifest.extra.get("pretrain", pretrain))
     else:
         if not args.mission:
             logger.error(
@@ -52,10 +60,7 @@ def cmd_optimize(args: argparse.Namespace) -> int:
         trials = args.trials
         time_limit = float(args.time_limit)
 
-    logger.info(f"Optimizing {mission.mission_id} with {trials} trials...")
-    strategy = getattr(args, "strategy", "bayesian")
-    if getattr(args, "neural", False) and strategy == "bayesian":
-        strategy = "neural"
+    logger.info(f"Optimizing {mission.mission_id} with {trials} trials ({strategy})...")
 
     if strategy == "neural":
         result = optimize_mission_neural_accelerated(
@@ -64,7 +69,7 @@ def cmd_optimize(args: argparse.Namespace) -> int:
             n_trials=trials,
             time_limit=time_limit,
             seed=mission.seed,
-            pretrain_samples=args.pretrain,
+            pretrain_samples=pretrain,
         )
     elif strategy == "pinn":
         from astra.optimization.engine import optimize_mission_pinn_accelerated
@@ -75,7 +80,7 @@ def cmd_optimize(args: argparse.Namespace) -> int:
             n_trials=trials,
             time_limit=time_limit,
             seed=mission.seed,
-            pinn_train_samples=args.pretrain,
+            pinn_train_samples=pretrain,
         )
     elif strategy == "hybrid":
         from astra.optimization.engine import optimize_mission_hybrid
@@ -93,7 +98,7 @@ def cmd_optimize(args: argparse.Namespace) -> int:
         result = optimize_mission_mcts(
             mission,
             kernel,
-            n_iterations=args.trials,
+            n_iterations=trials,
             seed=mission.seed,
         )
     else:
@@ -154,6 +159,7 @@ def cmd_optimize(args: argparse.Namespace) -> int:
             time_limit_seconds=time_limit,
             kernel_dir=Path(args.kernels),
         )
+        manifest_to_save.extra.update({"strategy": strategy, "pretrain": pretrain})
         manifest_to_save.save(Path(args.save_manifest))
         logger.info(f"Replay manifest saved to {args.save_manifest}")
 
