@@ -93,8 +93,8 @@ def test_solar_radiation_pressure() -> None:
     # force = Cr * area * pressure = 1.8 * 10 * 4.56e-6 = 8.208e-5 N
     # accel (m/s^2) = force / mass = 8.208e-5 / 1000 = 8.208e-8 m/s^2
     # accel (km/s^2) = 8.208e-11 km/s^2
-    # Direction is away from Sun (opposite to state position) -> [-8.208e-11, 0, 0]
-    expected = np.array([-8.208e-11, 0.0, 0.0])
+    # Direction is away from the Sun (along the heliocentric position) -> [+8.208e-11, 0, 0]
+    expected = np.array([8.208e-11, 0.0, 0.0])
     assert np.allclose(a, expected, rtol=1e-10)
 
     # Near-zero radius guard

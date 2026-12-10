@@ -70,11 +70,13 @@ $$a_z = \text{factor} \cdot z \left(\frac{5z^2}{\|\mathbf{r}\|^2} - 3\right)$$
 where $\text{factor} = \frac{3}{2} J_2 \mu \frac{R_{\text{body}}^2}{\|\mathbf{r}\|^5}$. Equatorial radii ($R_{\text{body}}$) are retrieved from `PHYSICAL_RADIUS`. Constants are provided in `J2_CONSTANTS` (e.g., Earth: $1.08263 \times 10^{-3}$, Mars: $1.96045 \times 10^{-3}$).
 
 #### SolarRadiationPressure
-Calculates acceleration from solar photons, assuming the spacecraft is always in sunlight:
+Calculates acceleration from solar photons (cannonball model), scaled by the visible fraction of the solar disk $\nu$:
 
-$$\mathbf{a}_{\text{srp}} = \frac{C_r A_{\text{m2}} P_{\text{solar}}}{\text{mass}_{\text{kg}}} \left(\frac{\text{AU}}{\|\mathbf{r}_{\text{sc}}\|}\right)^2 \mathbf{u}_{\text{sun}} \cdot 10^{-3}$$
+$$\mathbf{a}_{\text{srp}} = \nu \, \frac{C_r A_{\text{m2}} P_{\text{solar}}}{\text{mass}_{\text{kg}}} \left(\frac{\text{AU}}{\|\mathbf{r}_{\text{sc}}\|}\right)^2 \hat{\mathbf{r}}_{\text{sc}} \cdot 10^{-3}$$
 
-where $A\_{\text{m2}}$ is cross-sectional area, $C\_r$ is reflectivity, $\mathbf{u}\_{\text{sun}} = -\mathbf{r}\_{\text{sc}} / \|\mathbf{r}\_{\text{sc}}\|$ is the unit vector pointing toward the Sun, and $P\_{\text{solar}} = 4.56 \times 10^{-6}$ N/m² at 1 AU ($1.496 \times 10^8$ km).
+where $A\_{\text{m2}}$ is cross-sectional area, $C\_r$ is reflectivity, $\hat{\mathbf{r}}\_{\text{sc}} = \mathbf{r}\_{\text{sc}} / \|\mathbf{r}\_{\text{sc}}\|$ is the unit vector pointing away from the Sun (radiation pressure pushes the spacecraft outward), and $P\_{\text{solar}} = 4.56 \times 10^{-6}$ N/m² at 1 AU ($1.496 \times 10^8$ km).
+
+**Eclipses (umbra / penumbra)**: pass `occulters=[Occulter.from_ephemeris(kernel, "EARTH", epoch0), ...]` to enable the conical shadow model of Montenbruck & Gill (*Satellite Orbits*, §3.4.2). The Sun and each occulting body are treated as disks of apparent radius $a$ and $b$ separated by angle $c$; $\nu = 1 - A/(\pi a^2)$, where $A$ is their overlap area. This gives $\nu = 0$ in umbra, $0 < \nu < 1$ in penumbra and annular eclipses, and $\nu = 1$ in full sun. Without occulters, $\nu = 1$ (always sunlit).
 
 #### AtmosphericDrag
 Computes drag using an exponential density model:
@@ -85,8 +87,8 @@ where $\rho = \rho\_0 e^{-\frac{h}{H}}$ (in kg/m³) is scaled to standard physic
 
 ### 3. Known Limitations of Current Perturbation Models
 
-#### No Shadow / Eclipse Model
-Solar Radiation Pressure assumes the spacecraft has a line of sight to the Sun at all times, ignoring planetary shadows (umbra/penumbra).
+#### Spherical Shadow Geometry
+The eclipse model treats the Sun and occulting bodies as spheres. It ignores planetary oblateness and atmospheric refraction or absorption at the shadow boundary.
 
 #### Constant Scale Height
 Atmospheric drag uses a static exponential atmosphere model with a single constant scale height ($H$). It does not account for diurnal/solar-cycle variation, temperature fluctuations, or atmospheric rotation.

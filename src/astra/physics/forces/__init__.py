@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from astra.physics.forces.drag import ATMOSPHERE_CONSTANTS, AtmosphericDrag
 from astra.physics.forces.gravity import J2_CONSTANTS, ForceModel, J2Perturbation, PointMassGravity
-from astra.physics.forces.srp import SolarRadiationPressure
+from astra.physics.forces.srp import Occulter, SolarRadiationPressure, shadow_fraction
 from astra.physics.forces.third_body import EphemerisThirdBodyPerturbation
 
 if TYPE_CHECKING:
@@ -31,6 +31,8 @@ __all__ = [
     "PointMassGravity",
     "J2Perturbation",
     "SolarRadiationPressure",
+    "Occulter",
+    "shadow_fraction",
     "AtmosphericDrag",
     "EphemerisThirdBodyPerturbation",
     "J2_CONSTANTS",
