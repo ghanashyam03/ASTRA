@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import pytest
@@ -75,3 +76,24 @@ def test_pinn_warmstart_quality() -> None:
 
     # PINN result must be within 5% of standard (same quality range)
     assert dv_pinn <= dv_std * 1.05, f"PINN {dv_pinn:.3f} is >5% worse than standard {dv_std:.3f}"
+
+
+@pytest.mark.skipif(not SPICE, reason="SPICE kernels required")
+def test_pinn_strategy_runs_with_info_logging(caplog: pytest.LogCaptureFixture) -> None:
+    """Regression: structlog-style kwargs on a stdlib logger raised TypeError at INFO level,
+    which crashed `astra optimize --strategy pinn` (the CLI logs at INFO)."""
+    from astra.dsl.compiler import compile_mission
+    from astra.dsl.parser import parse_mission_file
+    from astra.optimization.engine import optimize_mission_pinn_accelerated
+    from astra.physics.kernel import PhysicsKernel
+
+    kernel = PhysicsKernel().load()
+    mission = compile_mission(
+        parse_mission_file("data/benchmarks/earth_mars_2031.yaml"), kernel.ephemeris
+    )
+    with caplog.at_level(logging.INFO, logger="astra.optimization.engine"):
+        result = optimize_mission_pinn_accelerated(
+            mission, kernel, n_trials=30, seed=0, pinn_train_samples=60, pinn_epochs=2
+        )
+    assert result.n_evaluations > 0
+    assert any("PINN trained" in rec.getMessage() for rec in caplog.records)
