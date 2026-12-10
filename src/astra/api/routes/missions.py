@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from astra.api.dependencies import _jobs, get_kernel, get_store
+from astra.api.dependencies import get_job_store, get_kernel, get_store
 from astra.api.schemas.requests import OptimizeRequest
 from astra.api.schemas.responses import (
     JobStatusResponse,
@@ -78,7 +78,7 @@ def _trajectory_from_stored(td: dict[str, Any]) -> Trajectory:
 
 def _get_job(job_id: str, require_complete: bool = False) -> dict[str, Any]:
     """Look up a job, raising 404 if unknown and 409 if completion is required."""
-    job = _jobs.get(job_id)
+    job = get_job_store().get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
     if require_complete and job["status"] != "complete":
@@ -90,8 +90,9 @@ def _run_optimization(job_id: str, mission_yaml: str) -> None:
     """Background task: parse, compile, optimize, save."""
     store = get_store()
     kernel = get_kernel()
+    jobs = get_job_store()
     try:
-        _jobs[job_id]["status"] = "running"
+        jobs.update(job_id, status="running")
         mission = _compile_from_yaml(mission_yaml, kernel)
         result = optimize_mission_bayesian(
             mission,
@@ -123,19 +124,17 @@ def _run_optimization(job_id: str, mission_yaml: str) -> None:
                 store.save_trajectory(traj, mission.mission_id, feasible=True)
 
         run_id = store.save_optimization_run(mission.mission_id, result_dict, best_tid)
-        _jobs[job_id].update(
-            {
-                "status": "complete",
-                "result": result_dict,
-                "best_trajectory_id": best_tid,
-                "run_id": run_id,
-                "mission_id": mission.mission_id,
-                "mission_yaml": mission_yaml,
-            }
+        jobs.update(
+            job_id,
+            status="complete",
+            result=result_dict,
+            best_trajectory_id=best_tid,
+            run_id=run_id,
+            mission_id=mission.mission_id,
         )
     except Exception as e:
         logger.exception(f"Optimization job {job_id} failed")
-        _jobs[job_id].update({"status": "failed", "error": str(e)})
+        jobs.update(job_id, status="failed", error=str(e))
 
 
 @router.post("/v1/missions/optimize", status_code=202, response_model=JobSubmittedResponse)
@@ -145,7 +144,7 @@ async def optimize_mission(
 ) -> JobSubmittedResponse:
     """Submit a mission optimization job to run in the background."""
     job_id = str(uuid.uuid4())
-    _jobs[job_id] = {"status": "queued", "job_id": job_id, "mission_yaml": request.mission_yaml}
+    get_job_store().create(job_id, request.mission_yaml)
     background_tasks.add_task(_run_optimization, job_id, request.mission_yaml)
     return JobSubmittedResponse(
         job_id=job_id, status="queued", poll_url=f"/v1/missions/{job_id}/status"
