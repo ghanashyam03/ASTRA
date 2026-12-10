@@ -142,4 +142,5 @@ objectives:
     m = parse_mission_string(dsl_text_elliptical)
     compiled = compile_mission(m)
     assert compiled.capture_altitude_km == 300.0
-    assert compiled.capture_apoapsis_km == 80000.0
+    # The DSL apoapsis is an altitude (like periapsis_km); the compiled value is a radius.
+    assert compiled.capture_apoapsis_km == 80000.0 + 3389.5

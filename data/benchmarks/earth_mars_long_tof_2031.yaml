@@ -21,7 +21,7 @@ trajectory:
     orbit:
       type: elliptical
       periapsis_km: 300.0
-      apoapsis_km: 80000.0
+      apoapsis_km: 76610.5  # altitude; 80,000 km from Mars' centre
 
 launch_window:
   start: "2031-01-01T00:00:00Z"
