@@ -714,7 +714,7 @@ uv run pytest tests/benchmark/test_full_system_acceptance.py -v -m slow
 | 8 | Earth-Mars 2031 (Long TOF) | Benchmark Validation | Multi-rev optimal $\Delta v \approx 14.29$ km/s |
 | 9 | Earth-Venus-Mars 2032 Flyby | Multi-body Gravity-Assist | Total $\Delta v < 9.0$ km/s, Venus periapsis $> 300$ km |
 | 10 | Regression Lock | Regression Prevention | Standard Earth-Mars 2031 $\Delta v$ within $\pm 2\%$ of baseline |
-| 11 | Galileo VEEGA (1989) | Historical Mission-Inspired | Multi-leg gated chain optimizer test (Correctly Non-convergent due to hardcoded bounds) |
+| 11 | Galileo VEEGA (1989) | Historical Mission-Inspired | **Converges with MGA-1DSM**: historical flyby sequence, 2:1 Earth resonance, flybys within 12 days of the historical dates; 0.844 km/s patched, 0.948 km/s with Sun + planet half-legs ([report](docs/validation/galileo_veega_report.md)). The gated chain solver still cannot solve it. |
 | 12 | Cassini VVE (1997) | Historical Mission-Inspired | Repeated-body query verification & non-convergence under patched-conics limits |
 | 13 | MESSENGER Chain (2004) | Historical Mission-Inspired | Multi-leg gated chain optimizer test with origin reappearing as flyby (Correctly Non-convergent due to lack of resonant/multi-rev transfer support) |
 | 14 | Voyager 2 Grand Tour (1977) | Historical Mission-Inspired | Multi-leg gated chain optimizer test for giant planets (Correctly Non-convergent due to search space complexity and sensitivity) |

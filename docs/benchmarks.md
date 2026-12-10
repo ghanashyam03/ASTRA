@@ -212,14 +212,15 @@ To maintain the scientific credibility of ASTRA, validations are classified into
 
 ### 16. Galileo VEEGA (1989)
 *   **Category**: Historical Mission-Inspired Validation
-*   **Purpose**: Test the multi-leg optimizer on a multi-year, 3-flyby gravity-assist sequence (Venus-Earth-Earth-Jupiter).
-*   **Specification File**: `data/benchmarks/galileo_veega_1989.yaml`
-*   **Physical Assumptions**: Patched-conics, double-precision ephemerides, circular departure (300 km LEO), circular capture at Jupiter (200000 km).
+*   **Purpose**: Reproduce a multi-year, 3-flyby gravity-assist tour (Venus-Earth-Earth-Jupiter) with a resonant Earth-Earth leg.
+*   **Specification File**: `data/benchmarks/galileo_veega_1989.yaml` (historical leg-duration ranges; Galileo's 4 R_J, ~200-day capture orbit).
+*   **Physical Assumptions**: MGA-1DSM (one deep-space manoeuvre per leg, exact unpowered flybys) with SPICE ephemerides; patched conics, then Sun + planet half-legs (`flyby_model="three_body"`).
 *   **Validation Targets**:
-    *   Honest documentation of model fidelity limits (the patched-conics model cannot resolve Galileo's 731-day Earth-Earth resonance loop and 1094-day Earth-Jupiter transfer due to the optimizer's hardcoded 400-day leg TOF limit and single-rev restriction).
-*   **Expected Outputs**: Convergence outcome is `False` (0 feasible out of 1500 evaluations) under these constraints, with strict physical self-consistency checks.
-*   **Runtime Characteristics**: $\approx 5 - 15$ seconds.
-*   **Limitations & Simplifications**: Neglects continuous third-body perturbations and resonant multi-rev legs.
+    *   Historical flyby sequence and 2:1 Earth-Earth resonance; flyby dates within 45 days of the historical ones (achieved: within 12 days).
+    *   Total Δv below 1 km/s with patched conics (achieved: 0.844 km/s; 0.948 km/s after three-body re-optimization).
+*   **Expected Outputs**: See [galileo_veega_report.md](validation/galileo_veega_report.md); slow test `tests/benchmark/test_galileo_veega_mga1dsm.py`.
+*   **Runtime Characteristics**: about 6 minutes for the single-restart slow test; 25 minutes for the 4-restart validation, plus 43 minutes for the three-body refinement.
+*   **Limitations & Simplifications**: Launch patched at Earth's centre; each half-leg feels the Sun and one planet only; impulsive capture burn. The gated chain solver (`tests/benchmark/test_galileo_veega.py`) still cannot solve this tour.
 
 ### 17. Cassini Venus-Venus-Earth (1997)
 *   **Category**: Historical Mission-Inspired Validation
