@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from astra.physics.exceptions import LambertConvergenceError, LambertSingularityError
+from astra.physics.vector import cross3
 
 
 def lambert_izzo(
@@ -53,7 +54,7 @@ def lambert_izzo(
     r2_norm = float(np.linalg.norm(r2))
 
     # Check collinearity of r1 and r2
-    cross_r = np.cross(r1, r2)
+    cross_r = cross3(r1, r2)
     cross_norm = float(np.linalg.norm(cross_r))
     if cross_norm < 1e-10:
         raise LambertSingularityError(
@@ -80,11 +81,11 @@ def lambert_izzo(
     # Tangential directions
     if i_h[2] < 0:
         ll = -ll
-        i_t1 = np.cross(i_r1, i_h)
-        i_t2 = np.cross(i_r2, i_h)
+        i_t1 = cross3(i_r1, i_h)
+        i_t2 = cross3(i_r2, i_h)
     else:
-        i_t1 = np.cross(i_h, i_r1)
-        i_t2 = np.cross(i_h, i_r2)
+        i_t1 = cross3(i_h, i_r1)
+        i_t2 = cross3(i_h, i_r2)
 
     # Adjust for retrograde
     if retrograde:
@@ -277,7 +278,7 @@ def lambert_izzo_multirev(
     r2_norm = float(np.linalg.norm(r2))
 
     # Check collinearity of r1 and r2
-    cross_r = np.cross(r1, r2)
+    cross_r = cross3(r1, r2)
     cross_norm = float(np.linalg.norm(cross_r))
     if cross_norm < 1e-10:
         raise LambertSingularityError(
@@ -304,11 +305,11 @@ def lambert_izzo_multirev(
     # Tangential directions
     if i_h[2] < 0:
         ll = -ll
-        i_t1 = np.cross(i_r1, i_h)
-        i_t2 = np.cross(i_r2, i_h)
+        i_t1 = cross3(i_r1, i_h)
+        i_t2 = cross3(i_r2, i_h)
     else:
-        i_t1 = np.cross(i_h, i_r1)
-        i_t2 = np.cross(i_h, i_r2)
+        i_t1 = cross3(i_h, i_r1)
+        i_t2 = cross3(i_h, i_r2)
 
     # Adjust for retrograde
     if retrograde:
@@ -484,7 +485,7 @@ def find_best_transfer(
     # 2. Iterate through multi-revolution solutions N = 1, ..., max_revs
     for n in range(1, max_revs + 1):
         # Calculate ll geometry parameter
-        cross_r = np.cross(r1, r2)
+        cross_r = cross3(r1, r2)
         cross_norm = float(np.linalg.norm(cross_r))
         if cross_norm < 1e-10:
             continue

@@ -1,8 +1,19 @@
 """Epoch-keyed LRU cache for SPICE ephemeris state queries.
 
 Thread-unsafe — single-process use only (matches ASTRA's single-worker API).
-Cache key: (body_name: str, epoch_j2000: float quantized to 1-second grid,
-            frame: str, observer: str)
+Cache key: (body_name: str, epoch_j2000: float, frame: str, observer: str)
+
+By default the epoch is matched exactly, so a cached state is bit-identical to
+the SPICE state it replaces. Grids that repeat epochs exactly (porkchop scans,
+re-evaluated candidates) hit the cache; continuous optimizers mostly miss it,
+which is correct.
+
+``quantization_seconds > 0`` opts into an *approximate* cache: epochs are
+rounded to that grid and the stored state of the grid point is returned for any
+epoch within half a step. The returned state is then up to ``q / 2`` seconds
+stale (about 900 km in Earth's position for q = 60 s) and the ephemeris becomes
+piecewise constant in time, which breaks gradient-based optimizers and flyby
+geometry. Use it only for coarse, display-level work.
 """
 
 from __future__ import annotations
@@ -16,14 +27,17 @@ from typing import Any
 
 import numpy as np
 
-DEFAULT_QUANTIZATION_SECONDS = 60.0
+# 0 = exact epoch matching (no approximation). See the module docstring.
+DEFAULT_QUANTIZATION_SECONDS = 0.0
 
 
 def _quantize_epoch(
     epoch: float,
     quantization_seconds: float,
 ) -> float:
-    """Round epoch to nearest quantization grid point."""
+    """Round epoch to the nearest grid point; ``quantization_seconds <= 0`` keeps it exact."""
+    if quantization_seconds <= 0.0:
+        return float(epoch)
     return round(epoch / quantization_seconds) * quantization_seconds
 
 
@@ -76,9 +90,11 @@ class EphemerisCache:
     ----------
     max_entries : int
         Maximum number of (body, epoch, frame, observer) entries.
-        Default 50_000 covers a full 2-year porkchop at 1-minute resolution.
     persist_path : Path | None
         If provided, cache is saved/loaded from this JSON file.
+    quantization_seconds : float
+        0 (default) matches epochs exactly. A positive value enables the approximate
+        grid cache described in the module docstring.
     """
 
     def __init__(

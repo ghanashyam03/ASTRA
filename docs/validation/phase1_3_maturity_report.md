@@ -1,5 +1,11 @@
 # ASTRA Patched-Conics Maturity Report — Phases 1-3 (Prompts 28-35)
 
+> **Update.** This report describes the gated chain solver. Galileo VEEGA has since been
+> solved with the MGA-1DSM solver, which handles the resonant Earth–Earth leg; see
+> [galileo_veega_report.md](galileo_veega_report.md). The per-leg TOF limit noted below
+> now comes from the mission file. The chain solver itself still cannot solve Galileo
+> or Cassini VVE.
+
 ## What this batch fixed
 - **Venus Flyby Deflection Loophole:** Fixed the critical loophole where the optimizer could bypass deflection limits by verifying flyby feasibility directly inside the trajectory constructor (`resolve_flyby_chain`) in `src/astra/optimization/chain_solver.py`. Infeasible candidate trajectories are now early-rejected, returning `feasible=False` and a structured rejection code.
 - **Regression Bank:** The test suite in `tests/regression/test_known_infeasible_flybys.py` passes successfully, guaranteeing that physically impossible deflections are structurally blocked from being returned as valid results by the optimizer.

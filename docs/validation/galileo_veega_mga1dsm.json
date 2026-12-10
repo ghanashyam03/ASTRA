@@ -1,0 +1,429 @@
+{
+  "astra_version": "0.1.0",
+  "python": "3.12.5",
+  "mission_file": "data/benchmarks/galileo_veega_1989.yaml",
+  "settings": {
+    "seed": 0,
+    "restarts": 4,
+    "maxiter": 400,
+    "popsize": 15,
+    "mbh_no_improve": 40,
+    "three_body_maxiter": 60,
+    "out": "docs\\validation\\galileo_veega_mga1dsm.json"
+  },
+  "historical_source": "NASA PDS Galileo mission catalog (go-j-nims-4-mosaic-v1.0)",
+  "patched": {
+    "converged": true,
+    "n_evaluations": 951553,
+    "wall_time_s": 1479.188,
+    "restart_costs_km_s": [
+      5.98072,
+      0.856319,
+      0.86212,
+      0.844248
+    ],
+    "best": {
+      "sequence": [
+        "EARTH",
+        "VENUS",
+        "EARTH",
+        "EARTH",
+        "JUPITER"
+      ],
+      "flyby_model": "patched",
+      "total_delta_v_km_s": 0.844248,
+      "launch_epoch_j2000": -321031964.51877713,
+      "launch_vinf_km_s": 3.76302,
+      "launch_c3_km2_s2": 14.16032,
+      "total_dsm_km_s": 0.093677,
+      "arrival_epoch_j2000": -126041310.71155238,
+      "arrival_vinf_km_s": 5.663158,
+      "arrival_delta_v_km_s": 0.75057,
+      "duration_days": 2256.836,
+      "legs": [
+        {
+          "origin": "EARTH",
+          "destination": "VENUS",
+          "departure_epoch_j2000": -321031964.518777,
+          "tof_days": 115.035448,
+          "dsm_epoch_j2000": -317202864.776694,
+          "dsm_delta_v_km_s": 3.2e-05,
+          "lambert_revs": 0,
+          "resonance_period_ratio": null
+        },
+        {
+          "origin": "VENUS",
+          "destination": "EARTH",
+          "departure_epoch_j2000": -311092901.851942,
+          "tof_days": 293.008373,
+          "dsm_epoch_j2000": -301390828.080527,
+          "dsm_delta_v_km_s": 0.001107,
+          "lambert_revs": 0,
+          "resonance_period_ratio": null
+        },
+        {
+          "origin": "EARTH",
+          "destination": "EARTH",
+          "departure_epoch_j2000": -285776978.458261,
+          "tof_days": 726.465067,
+          "dsm_epoch_j2000": -251955491.114664,
+          "dsm_delta_v_km_s": 0.092527,
+          "lambert_revs": 0,
+          "resonance_period_ratio": 2.002516
+        },
+        {
+          "origin": "EARTH",
+          "destination": "JUPITER",
+          "departure_epoch_j2000": -223010396.711432,
+          "tof_days": 1122.327384,
+          "dsm_epoch_j2000": -204495621.533032,
+          "dsm_delta_v_km_s": 1.2e-05,
+          "lambert_revs": 0,
+          "resonance_period_ratio": null
+        }
+      ],
+      "flybys": [
+        {
+          "body": "VENUS",
+          "epoch_j2000": -311092901.851942,
+          "v_inf_km_s": 4.73177,
+          "periapsis_radius_km": 23510.960678,
+          "altitude_km": 17459.160678,
+          "turn_angle_deg": 44.868243,
+          "bplane_angle_deg": -107.468654
+        },
+        {
+          "body": "EARTH",
+          "epoch_j2000": -285776978.458261,
+          "v_inf_km_s": 8.416659,
+          "periapsis_radius_km": 9936.447994,
+          "altitude_km": 3558.310994,
+          "turn_angle_deg": 42.389898,
+          "bplane_angle_deg": -69.009854
+        },
+        {
+          "body": "EARTH",
+          "epoch_j2000": -223010396.711432,
+          "v_inf_km_s": 8.937914,
+          "periapsis_radius_km": 6680.318754,
+          "altitude_km": 302.181754,
+          "turn_angle_deg": 50.625706,
+          "bplane_angle_deg": -83.375951
+        }
+      ]
+    },
+    "best_x": [
+      -321031964.51877713,
+      3.763020067109271,
+      0.4897021320664419,
+      0.18780406486250012,
+      0.38525763147266945,
+      9939062.666835576,
+      0.38323997195520243,
+      25315923.39368049,
+      0.5388454556919554,
+      62766581.74682958,
+      0.1909348220361925,
+      96969085.99987912,
+      23510.96067764385,
+      -1.8756818524211833,
+      9936.447994243412,
+      -1.2044491697541133,
+      6680.318754226659,
+      -1.4551848538836594
+    ]
+  },
+  "patched_comparison": [
+    {
+      "event": "launch",
+      "astra_date": "1989-10-29",
+      "historical_date": "1989-10-18",
+      "delta_days": 11.85,
+      "astra_altitude_km": null,
+      "historical_altitude_km": null
+    },
+    {
+      "event": "VENUS",
+      "astra_date": "1990-02-21",
+      "historical_date": "1990-02-10",
+      "delta_days": 11.89,
+      "astra_altitude_km": 17459.2,
+      "historical_altitude_km": 16123.0
+    },
+    {
+      "event": "EARTH_1",
+      "astra_date": "1990-12-11",
+      "historical_date": "1990-12-08",
+      "delta_days": 3.9,
+      "astra_altitude_km": 3558.3,
+      "historical_altitude_km": 960.0
+    },
+    {
+      "event": "EARTH_2",
+      "astra_date": "1992-12-07",
+      "historical_date": "1992-12-08",
+      "delta_days": -0.64,
+      "astra_altitude_km": 302.2,
+      "historical_altitude_km": 304.0
+    },
+    {
+      "event": "JUPITER",
+      "astra_date": "1996-01-03",
+      "historical_date": "1995-12-07",
+      "delta_days": 27.69,
+      "astra_altitude_km": null,
+      "historical_altitude_km": null
+    }
+  ],
+  "three_body_reevaluation": {
+    "sequence": [
+      "EARTH",
+      "VENUS",
+      "EARTH",
+      "EARTH",
+      "JUPITER"
+    ],
+    "flyby_model": "three_body",
+    "total_delta_v_km_s": 1.344277,
+    "launch_epoch_j2000": -321031964.51877713,
+    "launch_vinf_km_s": 3.76302,
+    "launch_c3_km2_s2": 14.16032,
+    "total_dsm_km_s": 0.605858,
+    "arrival_epoch_j2000": -126041310.71155238,
+    "arrival_vinf_km_s": 5.597785,
+    "arrival_delta_v_km_s": 0.73842,
+    "duration_days": 2256.836,
+    "legs": [
+      {
+        "origin": "EARTH",
+        "destination": "VENUS",
+        "departure_epoch_j2000": -321031964.518777,
+        "tof_days": 115.035448,
+        "dsm_epoch_j2000": -317202864.776694,
+        "dsm_delta_v_km_s": 0.007725,
+        "lambert_revs": 0,
+        "resonance_period_ratio": null
+      },
+      {
+        "origin": "VENUS",
+        "destination": "EARTH",
+        "departure_epoch_j2000": -311092901.851942,
+        "tof_days": 293.008373,
+        "dsm_epoch_j2000": -301390828.080527,
+        "dsm_delta_v_km_s": 0.113551,
+        "lambert_revs": 0,
+        "resonance_period_ratio": null
+      },
+      {
+        "origin": "EARTH",
+        "destination": "EARTH",
+        "departure_epoch_j2000": -285776978.458261,
+        "tof_days": 726.465067,
+        "dsm_epoch_j2000": -251955491.114664,
+        "dsm_delta_v_km_s": 0.211061,
+        "lambert_revs": 0,
+        "resonance_period_ratio": 1.996185
+      },
+      {
+        "origin": "EARTH",
+        "destination": "JUPITER",
+        "departure_epoch_j2000": -223010396.711432,
+        "tof_days": 1122.327384,
+        "dsm_epoch_j2000": -204495621.533032,
+        "dsm_delta_v_km_s": 0.273521,
+        "lambert_revs": 0,
+        "resonance_period_ratio": null
+      }
+    ],
+    "flybys": [
+      {
+        "body": "VENUS",
+        "epoch_j2000": -311092901.851942,
+        "v_inf_km_s": 4.705174,
+        "periapsis_radius_km": 23510.960678,
+        "altitude_km": 17459.160678,
+        "turn_angle_deg": 45.19868,
+        "bplane_angle_deg": -107.468654
+      },
+      {
+        "body": "EARTH",
+        "epoch_j2000": -285776978.458261,
+        "v_inf_km_s": 8.437057,
+        "periapsis_radius_km": 9936.447994,
+        "altitude_km": 3558.310994,
+        "turn_angle_deg": 42.252677,
+        "bplane_angle_deg": -69.009854
+      },
+      {
+        "body": "EARTH",
+        "epoch_j2000": -223010396.711432,
+        "v_inf_km_s": 9.078683,
+        "periapsis_radius_km": 6680.318754,
+        "altitude_km": 302.181754,
+        "turn_angle_deg": 49.660221,
+        "bplane_angle_deg": -83.375951
+      }
+    ]
+  },
+  "three_body_refined": {
+    "converged": true,
+    "n_evaluations": 2472,
+    "wall_time_s": 2567.721,
+    "restart_costs_km_s": [
+      1.344277,
+      0.948439
+    ],
+    "best": {
+      "sequence": [
+        "EARTH",
+        "VENUS",
+        "EARTH",
+        "EARTH",
+        "JUPITER"
+      ],
+      "flyby_model": "three_body",
+      "total_delta_v_km_s": 0.948439,
+      "launch_epoch_j2000": -321033667.5454537,
+      "launch_vinf_km_s": 3.765884,
+      "launch_c3_km2_s2": 14.181886,
+      "total_dsm_km_s": 0.202188,
+      "arrival_epoch_j2000": -126229349.50651276,
+      "arrival_vinf_km_s": 5.640002,
+      "arrival_delta_v_km_s": 0.746251,
+      "duration_days": 2254.68,
+      "legs": [
+        {
+          "origin": "EARTH",
+          "destination": "VENUS",
+          "departure_epoch_j2000": -321033667.545454,
+          "tof_days": 114.630411,
+          "dsm_epoch_j2000": -317219344.647346,
+          "dsm_delta_v_km_s": 0.047072,
+          "lambert_revs": 0,
+          "resonance_period_ratio": null
+        },
+        {
+          "origin": "VENUS",
+          "destination": "EARTH",
+          "departure_epoch_j2000": -311129600.023881,
+          "tof_days": 294.187578,
+          "dsm_epoch_j2000": -301407679.672831,
+          "dsm_delta_v_km_s": 0.048308,
+          "lambert_revs": 0,
+          "resonance_period_ratio": null
+        },
+        {
+          "origin": "EARTH",
+          "destination": "EARTH",
+          "departure_epoch_j2000": -285711793.250549,
+          "tof_days": 726.038717,
+          "dsm_epoch_j2000": -251934523.571899,
+          "dsm_delta_v_km_s": 0.101891,
+          "lambert_revs": 0,
+          "resonance_period_ratio": 2.004201
+        },
+        {
+          "origin": "EARTH",
+          "destination": "JUPITER",
+          "departure_epoch_j2000": -222982048.08373,
+          "tof_days": 1119.8229,
+          "dsm_epoch_j2000": -204532828.238236,
+          "dsm_delta_v_km_s": 0.004917,
+          "lambert_revs": 0,
+          "resonance_period_ratio": null
+        }
+      ],
+      "flybys": [
+        {
+          "body": "VENUS",
+          "epoch_j2000": -311129600.023881,
+          "v_inf_km_s": 4.774753,
+          "periapsis_radius_km": 23478.889373,
+          "altitude_km": 17427.089373,
+          "turn_angle_deg": 44.380455,
+          "bplane_angle_deg": -108.518648
+        },
+        {
+          "body": "EARTH",
+          "epoch_j2000": -285711793.250549,
+          "v_inf_km_s": 8.407229,
+          "periapsis_radius_km": 9960.504875,
+          "altitude_km": 3582.367875,
+          "turn_angle_deg": 42.3849,
+          "bplane_angle_deg": -69.209819
+        },
+        {
+          "body": "EARTH",
+          "epoch_j2000": -222982048.08373,
+          "v_inf_km_s": 8.98469,
+          "periapsis_radius_km": 6817.659047,
+          "altitude_km": 439.522047,
+          "turn_angle_deg": 49.674488,
+          "bplane_angle_deg": -82.994775
+        }
+      ]
+    },
+    "best_x": [
+      -321033667.5454537,
+      3.7658844655870487,
+      0.48918233580655796,
+      0.18501284281177083,
+      0.3851269076871596,
+      9904067.521572499,
+      0.3824846273224011,
+      25417806.77333211,
+      0.5384569886076384,
+      62729745.16681904,
+      0.19068429218819088,
+      96752698.57721731,
+      23478.889372985443,
+      -1.8940077082845737,
+      9960.504875155728,
+      -1.2079392214783575,
+      6817.659047017834,
+      -1.4485320891069307
+    ]
+  },
+  "three_body_comparison": [
+    {
+      "event": "launch",
+      "astra_date": "1989-10-29",
+      "historical_date": "1989-10-18",
+      "delta_days": 11.83,
+      "astra_altitude_km": null,
+      "historical_altitude_km": null
+    },
+    {
+      "event": "VENUS",
+      "astra_date": "1990-02-21",
+      "historical_date": "1990-02-10",
+      "delta_days": 11.46,
+      "astra_altitude_km": 17427.1,
+      "historical_altitude_km": 16123.0
+    },
+    {
+      "event": "EARTH_1",
+      "astra_date": "1990-12-12",
+      "historical_date": "1990-12-08",
+      "delta_days": 4.65,
+      "astra_altitude_km": 3582.4,
+      "historical_altitude_km": 960.0
+    },
+    {
+      "event": "EARTH_2",
+      "astra_date": "1992-12-07",
+      "historical_date": "1992-12-08",
+      "delta_days": -0.31,
+      "astra_altitude_km": 439.5,
+      "historical_altitude_km": 304.0
+    },
+    {
+      "event": "JUPITER",
+      "astra_date": "1996-01-01",
+      "historical_date": "1995-12-07",
+      "delta_days": 25.51,
+      "astra_altitude_km": null,
+      "historical_altitude_km": null
+    }
+  ]
+}

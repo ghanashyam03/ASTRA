@@ -424,12 +424,12 @@ Interactive OpenAPI documentation is served at `http://localhost:8000/docs`.
 
 ## Ephemeris Cache & Replay Manifest Architecture
 
-To support high-performance computations and rigorous scientific reproducibility, ASTRA incorporates an epoch-quantized ephemeris cache and deterministic replay manifest system.
+To support high-performance computations and rigorous scientific reproducibility, ASTRA incorporates an exact-epoch ephemeris cache and deterministic replay manifest system.
 
 ### 1. Ephemeris Cache (`astra.data.cache`)
 ASTRA's Bayesian optimization and porkchop grid calculations involve tens of thousands of coordinate and velocity lookups. Querying SPICE directly for every state lookup is computationally expensive.
-* **Epoch-Quantized LRU Cache**: Employs an in-memory `OrderedDict`-based Least Recently Used (LRU) cache (`EphemerisCache`) to store planet state vectors (`position` and `velocity`) for a given target, observer, and frame.
-* **Quantization Guard**: Epochs (J2000 seconds) are quantized to a configurable grid (default: 60-second resolution via `DEFAULT_QUANTIZATION_SECONDS`) to collapse close, numerically equivalent epochs into single cache entries without affecting physics accuracy.
+* **Exact-Epoch LRU Cache**: Employs an in-memory `OrderedDict`-based Least Recently Used (LRU) cache (`EphemerisCache`) to store planet state vectors (`position` and `velocity`) for a given target, observer, and frame. By default epochs are matched exactly, so every served state is bit-identical to a fresh SPICE query; grids that repeat epochs (porkchop scans, re-evaluated candidates) hit the cache.
+* **Optional Approximate Mode**: `quantization_seconds > 0` rounds epochs to a grid and serves the grid point's state for nearby epochs. That state is up to half a step stale (about 900 km in Earth's position for a 60-second grid) and makes the ephemeris piecewise constant, so it is only suitable for coarse, display-level work. (Before this was made opt-in, a 60-second grid was the default.)
 * **Disk Persistence**: Supports local state preservation. The cache can be loaded from or serialized to a JSON file (`persist_path`) for cross-run reuse:
   ```python
   from pathlib import Path
@@ -524,7 +524,7 @@ $$v_{\text{hyp,arr}} = \sqrt{v_{\infty,\text{arr}}^2 + \frac{2\mu_{\text{dest}}}
 $$\Delta v_{\text{MOI}} = v_{\text{hyp,arr}} - v_{\text{cap}}$$
 
 ##### Elliptical Capture Support
-If an elliptical capture orbit is specified (using `apoapsis_km` as the radius from the body center), the MOI burn inserts the spacecraft into the capture ellipse at its periapsis. The arrival delta-v is the periapsis deceleration burn only:
+If an elliptical capture orbit is specified (`periapsis_km` and `apoapsis_km` are both altitudes above the surface; the compiler converts them to radii), the MOI burn inserts the spacecraft into the capture ellipse at its periapsis. The arrival delta-v is the periapsis deceleration burn only:
 
 $$v_{\text{peri,ellipse}} = \sqrt{\mu_{\text{dest}} \left(\frac{2}{r_{\text{peri}}} - \frac{1}{a_{\text{capture}}}\right)}$$
 
@@ -595,6 +595,51 @@ In multi-leg sequences where incoming and outgoing excess speed magnitudes are f
 
 ---
 
+## Multiple Gravity Assists with Deep-Space Manoeuvres (`astra.optimization.mga_dsm`)
+
+The gated chain solver joins consecutive bodies with Lambert arcs and then asks whether each flyby can bridge them. That fails for *resonant* legs that leave and return to the same planet (Galileo's Earth→Earth leg): the two Lambert endpoints nearly coincide and almost every candidate is rejected. The MGA-1DSM formulation (Vasile & De Pascale 2006; the model behind ESA's GTOP benchmarks) handles these legs directly:
+
+*   **Decision vector**: launch epoch, launch $v_\infty$ and direction; for each leg its time of flight $T$ and DSM position $\eta \in (0,1)$; for each flyby its periapsis radius $r_p$ and B-plane angle $\beta$.
+*   **Exact unpowered flybys**: $|v_\infty|$ is conserved and the outgoing direction follows from the turn angle $\delta = 2\arcsin(1/e)$, $e = 1 + r_p v_\infty^2/\mu$.
+*   **One DSM per leg**: an analytic Kepler coast (universal variables, `astra.physics.kepler`) to the DSM, then a Lambert arc (optionally multi-revolution) to the next body. Every decision vector is physically realisable: awkward geometry costs DSM Δv rather than being rejected. Resonant returns are reported with their period ratio (e.g. ≈2.0 for a 2:1 Earth resonance).
+*   **Objective**: total DSM Δv plus capture into the destination orbit (or arrival $v_\infty$). Launch $v_\infty$ is bounded by the launch vehicle and reported as C3.
+*   **Search**: differential evolution followed by monotonic basin hopping (perturbation plus L-BFGS-B local search, accepting only improvements), on a unit-scaled box; deterministic per seed.
+
+```python
+from astra.optimization.mga_dsm import optimize_mga_1dsm, problem_from_mission, refine_three_body
+problem = problem_from_mission(mission)          # mission with a flyby_sequence
+result = optimize_mga_1dsm(problem, kernel, seed=0)
+hifi = refine_three_body(problem, kernel, result.best_x)   # Sun + planet half-legs
+```
+
+### Sun + Planet Half-Legs (`flyby_model="three_body"`, `astra.physics.soi_flyby`)
+Zero-radius patched conics ignore the Sun while the spacecraft is near a planet, and ignore the planet everywhere else. The error is largest at the giant planets. Jupiter's gravity is still significant far outside its sphere of influence (SOI), so joining Sun-only arcs at *any* finite SOI radius leaves an error that depends on where the boundary is drawn. We measured this on Galileo's Jupiter arrival: the cost moved from 8.2 km/s to 1.2 km/s as the boundary went from 0.25× to 2× the Laplace SOI.
+
+The three-body model therefore has no SOI cut-off. Each leg is split at its DSM:
+*   the half-leg after a flyby is integrated forwards from that flyby's periapsis;
+*   the half-leg before an encounter is integrated backwards from its periapsis;
+*   both use the heliocentric restricted three-body equations (fixed Sun, planet on its SPICE ephemeris, DOP853 at rtol 1e-12).
+
+The incoming excess velocity of each encounter is solved with a Broyden iteration, so that the backward half-leg passes through the DSM point. The periapsis radius and B-plane angle keep their meaning from the decision vector. `refine_three_body` re-optimizes a patched solution under this model.
+
+Each three-body evaluation takes about 1.6 s, against 1 ms for the patched model. `refine_three_body` can therefore refine in two ways:
+*   `method="lbfgs"` (default): L-BFGS-B with finite-difference gradients on the three-body cost.
+*   `method="neural"` (experimental): a multi-fidelity trust region in which a neural-network ensemble learns the *difference* between the three-body and patched costs, and the search runs on the patched model plus that learned correction.
+
+On Galileo, at equal numbers of three-body evaluations ([benchmark](docs/validation/galileo_neural_multifidelity.md)):
+*   **Under ~95 evaluations, the neural method is better.** At 50 it reaches 1.21 km/s, against 1.33–1.34 for L-BFGS-B.
+*   **From ~96 evaluations on, L-BFGS-B wins.** It reaches 0.94 km/s in 600; the neural method stalls at 1.05–1.11.
+*   **The network itself helps.** A linear correction does worse at every budget.
+*   **Wall time:** the neural method takes about 4× longer per evaluation, because of network training.
+
+Use the neural method when only a small number of expensive evaluations is affordable.
+
+Validation is in `tests/integration/test_soi_flyby.py`:
+*   agreement with an independent integration to better than 50 m and 0.1 mm/s;
+*   tolerance-convergence checks on 300-day arcs.
+
+Limitations: launch is still patched at Earth's centre, and each half-leg feels only its own planet (plus the Sun).
+
 ## Mission Phase Planning with MCTS (`astra.optimization.mcts`)
 
 ASTRA implements a discrete Monte Carlo Tree Search (MCTS) planner to solve the combinatorial problem of finding optimal flyby body sequences and launch/flight schedules.
@@ -626,7 +671,7 @@ Infeasible or incomplete sequences receive a reward of $0.0$, ensuring the plann
 *   **Multi-Leg Chain Resolver**: `resolve_flyby_chain` algorithm for deterministic geometric and budget verification of gravity assist paths.
 
 ### Remaining Scientific Approximations
-*   **Instantaneous Flyby (Patched-Conics)**: Flybys are treated as occurring instantaneously at the planet's heliocentric position. The heliocentric delta-v gained `dv_helio_km_s` is a patched-conics approximation ($||v_{\infty, out} - v_{\infty, in}||$) rather than a true numerical heliocentric integration of the trajectory under 3-body or heliocentric gravity.
+*   **Instantaneous Flyby (Patched-Conics)**: The gated chain solver and MCTS planner treat flybys as instantaneous at the planet's heliocentric position; the heliocentric delta-v gained `dv_helio_km_s` is the patched-conics value ($||v_{\infty, out} - v_{\infty, in}||$). The MGA-1DSM solver can instead integrate every half-leg between a periapsis and a DSM under Sun + planet gravity (`flyby_model="three_body"`); other perturbations (other planets, SRP) are not included in either model.
 *   **Planar Orientation**: Choice of flyby orbit plane normal defaults to an arbitrary perpendicular axis if not explicitly provided.
 
 ### Intentionally Out of Scope
@@ -681,7 +726,7 @@ uv run pytest tests/benchmark/test_full_system_acceptance.py -v -m slow
 | 8 | Earth-Mars 2031 (Long TOF) | Benchmark Validation | Multi-rev optimal $\Delta v \approx 14.29$ km/s |
 | 9 | Earth-Venus-Mars 2032 Flyby | Multi-body Gravity-Assist | Total $\Delta v < 9.0$ km/s, Venus periapsis $> 300$ km |
 | 10 | Regression Lock | Regression Prevention | Standard Earth-Mars 2031 $\Delta v$ within $\pm 2\%$ of baseline |
-| 11 | Galileo VEEGA (1989) | Historical Mission-Inspired | Multi-leg gated chain optimizer test (Correctly Non-convergent due to hardcoded bounds) |
+| 11 | Galileo VEEGA (1989) | Historical Mission-Inspired | **Converges with MGA-1DSM**: historical flyby sequence, 2:1 Earth resonance, flybys within 12 days of the historical dates; 0.844 km/s patched, 0.948 km/s with Sun + planet half-legs ([report](docs/validation/galileo_veega_report.md)). The gated chain solver still cannot solve it. |
 | 12 | Cassini VVE (1997) | Historical Mission-Inspired | Repeated-body query verification & non-convergence under patched-conics limits |
 | 13 | MESSENGER Chain (2004) | Historical Mission-Inspired | Multi-leg gated chain optimizer test with origin reappearing as flyby (Correctly Non-convergent due to lack of resonant/multi-rev transfer support) |
 | 14 | Voyager 2 Grand Tour (1977) | Historical Mission-Inspired | Multi-leg gated chain optimizer test for giant planets (Correctly Non-convergent due to search space complexity and sensitivity) |

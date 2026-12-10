@@ -38,8 +38,9 @@ class SpacecraftSchema(BaseModel):
 class OrbitSchema(BaseModel):
     type: str = "circular"
     altitude_km: float | None = None  # for circular
-    periapsis_km: float | None = None  # for elliptical
-    apoapsis_km: float | None = None  # for elliptical
+    # Elliptical orbits: both are altitudes above the body's surface, like altitude_km.
+    periapsis_km: float | None = None
+    apoapsis_km: float | None = None
 
     @model_validator(mode="after")
     def validate_orbit(self) -> OrbitSchema:
@@ -49,7 +50,10 @@ class OrbitSchema(BaseModel):
                     "Both periapsis_km and apoapsis_km must be provided for elliptical orbits"
                 )
             if self.apoapsis_km <= self.periapsis_km:
-                raise ValueError("apoapsis must be greater than periapsis radius from center")
+                raise ValueError(
+                    "apoapsis_km must be greater than periapsis_km "
+                    "(both are altitudes above the surface)"
+                )
         elif self.type == "circular":
             if self.altitude_km is None:
                 raise ValueError("altitude_km must be provided for circular orbits")

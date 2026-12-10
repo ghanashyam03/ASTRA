@@ -46,7 +46,7 @@ class CompiledMission:
     max_evaluations: int
     parking_altitude_km: float = 200.0
     capture_altitude_km: float = 300.0
-    capture_apoapsis_km: float | None = None
+    capture_apoapsis_km: float | None = None  # radius from the body centre, not altitude
     flyby_sequence: list[dict[str, Any]] = field(default_factory=list)
     dsm_budget_km_s: float = 0.0
     max_revs_per_leg: int = 0
@@ -136,7 +136,11 @@ def compile_mission(dsl: MissionDSL, ephemeris: EphemerisEngine | None = None) -
             h_cap = traj.destination.orbit.periapsis_km
 
         if orbit.type == "elliptical" and orbit.apoapsis_km is not None:
-            capture_apoapsis_km = orbit.apoapsis_km
+            # The DSL gives an altitude; the capture model works with radii.
+            from astra.state.orbital_state import PHYSICAL_RADIUS
+
+            body_radius = PHYSICAL_RADIUS[CelestialBody[traj.destination.body.upper()]]
+            capture_apoapsis_km = orbit.apoapsis_km + body_radius
         else:
             capture_apoapsis_km = None
 
