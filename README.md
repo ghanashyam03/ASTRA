@@ -424,12 +424,12 @@ Interactive OpenAPI documentation is served at `http://localhost:8000/docs`.
 
 ## Ephemeris Cache & Replay Manifest Architecture
 
-To support high-performance computations and rigorous scientific reproducibility, ASTRA incorporates an epoch-quantized ephemeris cache and deterministic replay manifest system.
+To support high-performance computations and rigorous scientific reproducibility, ASTRA incorporates an exact-epoch ephemeris cache and deterministic replay manifest system.
 
 ### 1. Ephemeris Cache (`astra.data.cache`)
 ASTRA's Bayesian optimization and porkchop grid calculations involve tens of thousands of coordinate and velocity lookups. Querying SPICE directly for every state lookup is computationally expensive.
-* **Epoch-Quantized LRU Cache**: Employs an in-memory `OrderedDict`-based Least Recently Used (LRU) cache (`EphemerisCache`) to store planet state vectors (`position` and `velocity`) for a given target, observer, and frame.
-* **Quantization Guard**: Epochs (J2000 seconds) are quantized to a configurable grid (default: 60-second resolution via `DEFAULT_QUANTIZATION_SECONDS`) to collapse close, numerically equivalent epochs into single cache entries without affecting physics accuracy.
+* **Exact-Epoch LRU Cache**: Employs an in-memory `OrderedDict`-based Least Recently Used (LRU) cache (`EphemerisCache`) to store planet state vectors (`position` and `velocity`) for a given target, observer, and frame. By default epochs are matched exactly, so every served state is bit-identical to a fresh SPICE query; grids that repeat epochs (porkchop scans, re-evaluated candidates) hit the cache.
+* **Optional Approximate Mode**: `quantization_seconds > 0` rounds epochs to a grid and serves the grid point's state for nearby epochs. That state is up to half a step stale (about 900 km in Earth's position for a 60-second grid) and makes the ephemeris piecewise constant, so it is only suitable for coarse, display-level work. (Before this was made opt-in, a 60-second grid was the default.)
 * **Disk Persistence**: Supports local state preservation. The cache can be loaded from or serialized to a JSON file (`persist_path`) for cross-run reuse:
   ```python
   from pathlib import Path
@@ -595,6 +595,26 @@ In multi-leg sequences where incoming and outgoing excess speed magnitudes are f
 
 ---
 
+## Multiple Gravity Assists with Deep-Space Manoeuvres (`astra.optimization.mga_dsm`)
+
+The gated chain solver joins consecutive bodies with Lambert arcs and then asks whether each flyby can bridge them. That fails for *resonant* legs that leave and return to the same planet (Galileo's Earth→Earth leg): the two Lambert endpoints nearly coincide and almost every candidate is rejected. The MGA-1DSM formulation (Vasile & De Pascale 2006; the model behind ESA's GTOP benchmarks) handles these legs directly:
+
+*   **Decision vector**: launch epoch, launch $v_\infty$ and direction; for each leg its time of flight $T$ and DSM position $\eta \in (0,1)$; for each flyby its periapsis radius $r_p$ and B-plane angle $\beta$.
+*   **Exact unpowered flybys**: $|v_\infty|$ is conserved and the outgoing direction follows from the turn angle $\delta = 2\arcsin(1/e)$, $e = 1 + r_p v_\infty^2/\mu$.
+*   **One DSM per leg**: an analytic Kepler coast (universal variables, `astra.physics.kepler`) to the DSM, then a Lambert arc (optionally multi-revolution) to the next body. Every decision vector is physically realisable: awkward geometry costs DSM Δv rather than being rejected. Resonant returns are reported with their period ratio (e.g. ≈2.0 for a 2:1 Earth resonance).
+*   **Objective**: total DSM Δv plus capture into the destination orbit (or arrival $v_\infty$). Launch $v_\infty$ is bounded by the launch vehicle and reported as C3.
+*   **Search**: differential evolution followed by monotonic basin hopping (perturbation plus L-BFGS-B local search, accepting only improvements), on a unit-scaled box; deterministic per seed.
+
+```python
+from astra.optimization.mga_dsm import optimize_mga_1dsm, problem_from_mission, refine_three_body
+problem = problem_from_mission(mission)          # mission with a flyby_sequence
+result = optimize_mga_1dsm(problem, kernel, seed=0)
+hifi = refine_three_body(problem, kernel, result.best_x)   # Sun + planet inside each SOI
+```
+
+### Three-Body Flybys Inside the Sphere of Influence (`astra.physics.soi_flyby`)
+Zero-radius patched conics ignore the Sun while the spacecraft is inside a planet's SOI. That approximation is worst at the giant planets, whose SOI is crossed over months. With `flyby_model="three_body"`, each encounter is anchored at the periapsis given by the decision vector and integrated backwards to SOI entry and forwards to SOI exit (DOP853) under the planet's gravity and the Sun's, with the planet on its real ephemeris. The heliocentric arcs then end and restart at those integrated boundary states, with a fixed-point solve matching the incoming excess velocity, so the trajectory is continuous at the real SOI boundary. The integration agrees with an independent heliocentric integration to better than 50 m and 0.1 mm/s (`tests/integration/test_soi_flyby.py`). Launch is still patched at the launch planet's centre.
+
 ## Mission Phase Planning with MCTS (`astra.optimization.mcts`)
 
 ASTRA implements a discrete Monte Carlo Tree Search (MCTS) planner to solve the combinatorial problem of finding optimal flyby body sequences and launch/flight schedules.
@@ -626,7 +646,7 @@ Infeasible or incomplete sequences receive a reward of $0.0$, ensuring the plann
 *   **Multi-Leg Chain Resolver**: `resolve_flyby_chain` algorithm for deterministic geometric and budget verification of gravity assist paths.
 
 ### Remaining Scientific Approximations
-*   **Instantaneous Flyby (Patched-Conics)**: Flybys are treated as occurring instantaneously at the planet's heliocentric position. The heliocentric delta-v gained `dv_helio_km_s` is a patched-conics approximation ($||v_{\infty, out} - v_{\infty, in}||$) rather than a true numerical heliocentric integration of the trajectory under 3-body or heliocentric gravity.
+*   **Instantaneous Flyby (Patched-Conics)**: The gated chain solver and MCTS planner treat flybys as instantaneous at the planet's heliocentric position; the heliocentric delta-v gained `dv_helio_km_s` is the patched-conics value ($||v_{\infty, out} - v_{\infty, in}||$). The MGA-1DSM solver can instead integrate each encounter through the SOI under Sun + planet gravity (`flyby_model="three_body"`). Heliocentric legs remain two-body (Sun only) in every model.
 *   **Planar Orientation**: Choice of flyby orbit plane normal defaults to an arbitrary perpendicular axis if not explicitly provided.
 
 ### Intentionally Out of Scope
