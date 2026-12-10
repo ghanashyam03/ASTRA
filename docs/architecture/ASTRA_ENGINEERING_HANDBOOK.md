@@ -269,8 +269,7 @@ The codebase is validated against several reference cases (documented in the [Be
 ## 9. Known Technical Debt
 
 1.  **Heliocentric SOI Discrepancies (High Severity)**: Speed convergence to $v_{\infty}$ asymptotes at the sphere of influence (SOI) boundary of giant planets (e.g., Jupiter) introduces a 2.6% velocity discrepancy ($\approx 260$ m/s mismatch). This is equal to or greater than the entire correction budget of typical outer-planet missions.
-2.  **No Shadow models in SRP (Low Severity)**: Solar Radiation Pressure calculations assume the spacecraft is in constant sunlight, ignoring planetary eclipses.
-3.  **Constant Scale-Height Atmospheres (Low Severity)**: Atmospheric drag models use static exponential scale heights ($H$) and ignore diurnal and solar-cycle variations.
+2.  **Constant Scale-Height Atmospheres (Low Severity)**: Atmospheric drag models use static exponential scale heights ($H$) and ignore diurnal and solar-cycle variations.
 
 ---
 
@@ -278,7 +277,6 @@ The codebase is validated against several reference cases (documented in the [Be
 
 1.  **Resonant Gravity Assist Loops (High Priority)**: Enable multi-revolution Lambert conics to solve 1:1 and 2:1 resonance loops (e.g., reproducing MESSENGER and Galileo).
 2.  **CR3BP Trajectory Patching (Medium Priority)**: Implement numerical transitions from heliocentric patched-conics to CR3BP integration inside the SOI of planetary bodies.
-3.  **SRP Umbra / Penumbra Shadows (Low Priority)**: Integrate analytical shadow cylinders to model Solar Radiation Pressure drops during planetary eclipses.
 
 ---
 
