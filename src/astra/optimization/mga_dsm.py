@@ -40,7 +40,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from scipy.optimize import differential_evolution, minimize
@@ -756,20 +756,51 @@ def refine_three_body(
     kernel: PhysicsKernel,
     x0: np.ndarray,
     local_maxiter: int = 100,
+    method: Literal["lbfgs", "neural", "linear"] = "lbfgs",
+    budget: int = 300,
+    seed: int = 0,
 ) -> MGA1DSMResult:
     """Re-optimize a patched-conic solution locally under the three-body flyby model.
 
     The patched optimum is first re-evaluated with every half-leg integrated under
-    Sun + planet gravity; a bounded L-BFGS-B search then removes the extra DSM Δv
-    that the more accurate model requires. ``restart_costs`` holds the three-body
-    cost before and after the local search.
+    Sun + planet gravity, then re-optimized to remove the extra DSM Δv that the
+    more accurate model requires. ``restart_costs`` holds the three-body cost
+    before and after.
+
+    ``method``:
+
+    * ``"lbfgs"``: bounded L-BFGS-B on the three-body cost with finite-difference
+      gradients (``local_maxiter`` iterations, d + 1 evaluations per gradient).
+    * ``"neural"``: multi-fidelity trust region
+      (:func:`astra.optimization.multifidelity.multifidelity_trust_region`). A
+      neural-network ensemble learns the difference between the three-body and the
+      patched cost from at most ``budget`` three-body evaluations, and the search
+      runs on the patched model plus that learned correction.
+    * ``"linear"``: the same, with a linear correction (the non-neural ablation).
+
+    On Galileo VEEGA (docs/validation/galileo_neural_multifidelity.md) the neural
+    method is ahead for budgets below about 95 three-body evaluations and L-BFGS-B
+    beyond that; the linear correction is worse than both at every budget.
     """
     evaluator = MGA1DSMEvaluator(problem, kernel, flyby_model="three_body")
     f = _UnitCubeObjective(evaluator)
     start = time.perf_counter()
     z0 = f.to_z(x0)
     initial = f(z0)
-    z, cost = _local_search(f, z0, local_maxiter, fd_step=_FD_STEP_THREE_BODY)
+    if method == "lbfgs":
+        z, cost = _local_search(f, z0, local_maxiter, fd_step=_FD_STEP_THREE_BODY)
+    else:
+        from astra.neural.correction import CorrectionModel, LinearCorrection, NeuralCorrection
+        from astra.optimization.multifidelity import multifidelity_trust_region
+
+        f_low = _UnitCubeObjective(MGA1DSMEvaluator(problem, kernel, flyby_model="patched"))
+        model: CorrectionModel = (
+            NeuralCorrection(seed=seed) if method == "neural" else LinearCorrection()
+        )
+        mf = multifidelity_trust_region(
+            f_low, f, z0, model, budget=budget, seed=seed, infeasible=INFEASIBLE_COST
+        )
+        z, cost = mf.z_best, mf.f_best
     best_x = f.to_x(z)
     best = evaluator.evaluate(best_x) if cost < INFEASIBLE_COST else None
     return MGA1DSMResult(

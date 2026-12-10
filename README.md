@@ -622,6 +622,18 @@ The three-body model therefore has no SOI cut-off. Each leg is split at its DSM:
 
 The incoming excess velocity of each encounter is solved with a Broyden iteration, so that the backward half-leg passes through the DSM point. The periapsis radius and B-plane angle keep their meaning from the decision vector. `refine_three_body` re-optimizes a patched solution under this model.
 
+Each three-body evaluation takes about 1.6 s, against 1 ms for the patched model. `refine_three_body` can therefore refine in two ways:
+*   `method="lbfgs"` (default): L-BFGS-B with finite-difference gradients on the three-body cost.
+*   `method="neural"` (experimental): a multi-fidelity trust region in which a neural-network ensemble learns the *difference* between the three-body and patched costs, and the search runs on the patched model plus that learned correction.
+
+On Galileo, at equal numbers of three-body evaluations ([benchmark](docs/validation/galileo_neural_multifidelity.md)):
+*   **Under ~95 evaluations, the neural method is better.** At 50 it reaches 1.21 km/s, against 1.33–1.34 for L-BFGS-B.
+*   **From ~96 evaluations on, L-BFGS-B wins.** It reaches 0.94 km/s in 600; the neural method stalls at 1.05–1.11.
+*   **The network itself helps.** A linear correction does worse at every budget.
+*   **Wall time:** the neural method takes about 4× longer per evaluation, because of network training.
+
+Use the neural method when only a small number of expensive evaluations is affordable.
+
 Validation is in `tests/integration/test_soi_flyby.py`:
 *   agreement with an independent integration to better than 50 m and 0.1 mm/s;
 *   tolerance-convergence checks on 300-day arcs.

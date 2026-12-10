@@ -74,3 +74,36 @@ def test_galileo_veega_converges_to_historical_family() -> None:
 
     # The second Earth flyby was the deep one (~300 km historically).
     assert best.flybys[2].altitude_km < 1000.0
+
+
+@pytest.mark.skipif(not SPICE, reason="SPICE kernels required")
+@pytest.mark.slow
+@pytest.mark.parametrize("method", ["neural", "linear"])
+def test_three_body_multifidelity_refinement_improves_patched_optimum(method: str) -> None:
+    """refine_three_body's multi-fidelity methods must stay within their budget of
+    three-body evaluations and lower the three-body cost of the validated optimum."""
+    import json
+
+    import numpy as np
+
+    from astra.dsl.compiler import compile_mission
+    from astra.dsl.parser import parse_mission_file
+    from astra.optimization.mga_dsm import problem_from_mission, refine_three_body
+    from astra.physics.kernel import PhysicsKernel
+
+    kernel = PhysicsKernel().load()
+    mission = compile_mission(
+        parse_mission_file("data/benchmarks/galileo_veega_1989.yaml"), kernel.ephemeris
+    )
+    problem = problem_from_mission(mission)
+    x0 = np.array(
+        json.loads(Path("docs/validation/galileo_veega_mga1dsm.json").read_text())["patched"][
+            "best_x"
+        ]
+    )
+    result = refine_three_body(problem, kernel, x0, method=method, budget=40, seed=0)
+    start_cost, end_cost = result.restart_costs
+    assert result.best is not None and result.best.flyby_model == "three_body"
+    assert result.n_evaluations <= 1 + 40 + 1  # re-evaluation, budget, final report
+    assert end_cost < start_cost - 0.02
+    assert result.best.total_delta_v_km_s == pytest.approx(end_cost, abs=1e-6)
