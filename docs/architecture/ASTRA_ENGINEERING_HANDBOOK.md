@@ -294,9 +294,8 @@ The codebase is validated against several reference cases (documented in the [Be
 
 ## 12. Repository Status
 
-*   **Maturity**: **Mid-Stage Production Ready**. The patched-conics core and the multi-objective optimizer are highly stable and thoroughly tested.
-*   **Merge Readiness**: **High**. The full unit, integration, regression and benchmark suites pass in CI together with Ruff lint/format checks and strict Mypy.
-*   **Confidence Level**: **95%** for inner-planet patched-conics trajectory generation.
+*   **Maturity**: **Research-grade**. The patched-conics core and the multi-objective optimizer are covered by unit, integration and regression tests that run in CI (Ruff lint/format and strict Mypy included). The tool has not been validated against operational mission-design software, and its results are not flight-qualified.
+*   **Evidence**: What has been validated, and how closely, is recorded per benchmark in [docs/validation](../validation/) and [docs/benchmarks.md](../benchmarks.md). Claims about speed or accuracy should cite one of those reports.
 *   **Biggest Technical Risks**:
     *   Numerical divergence during close-approach integrations near planetary surfaces.
     *   State branch ambiguity when mapping multi-revolution Lambert solutions in highly chaotic gravitational systems.

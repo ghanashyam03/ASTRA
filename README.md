@@ -6,10 +6,10 @@ ASTRA is a physics-constrained orbital trajectory optimization and mission analy
 
 ## Key Core Features
 
-### 1. Hardened Astrodynamics Core (`astra.physics`)
+### 1. Astrodynamics Core (`astra.physics`)
 *   **Precision Orbital Primitives**: Complete double-precision (`np.float64`) Cartesian orbital states with built-in specific mechanical energy, angular momentum, eccentricity vector, and orbital period computation.
 *   **Barycenter-Safe SPICE Ephemeris Engine**: Differentiates precisely between planetary system barycenters and body centers, preventing silent failures when using standard JPL SPK data (`de440.bsp`).
-*   **Izzo Lambert Solver**: Universal variables algorithm for two-point boundary value problems. Hardened against collinear transfer geometries and time-of-flight bounds, raising deterministic exceptions (`LambertSingularityError` and `LambertConvergenceError`).
+*   **Izzo Lambert Solver**: Universal variables algorithm for two-point boundary value problems. Guards against collinear transfer geometries and invalid time-of-flight bounds by raising explicit exceptions (`LambertSingularityError` and `LambertConvergenceError`).
 *   **Pluggable Integrator Interface**: Supports numerical propagation using the Runge-Kutta 4(5) solver (`RK45Integrator`) with modular support for symplectic or custom adaptive integration solvers.
 *   **Physical Collision Detection**: Incorporates physical planetary equatorial radii boundaries (`PHYSICAL_RADIUS`) inside propagation loops to raise terminal collision exceptions synchronously.
 *   **Modular Perturbation Forces**: Provides a pluggable force model system (`ForceModel`) enabling composable ODE construction (combining point-mass gravity, J2 perturbations, solar radiation pressure, and atmospheric drag).
@@ -418,7 +418,7 @@ docker run -p 8000:8000 astra
 Interactive OpenAPI documentation is served at `http://localhost:8000/docs`.
 
 ### Current Visualization Capabilities (`astra.visualization`)
-*   **3D Trajectory Rendering Data**: Integrates astronomical-unit scaling to serialize spacecraft coordinates, maneuver epoch vectors, and planetary tracks into beautiful, browser-ready structures (`build_render_data()`).
+*   **3D Trajectory Rendering Data**: Integrates astronomical-unit scaling to serialize spacecraft coordinates, maneuver epoch vectors, and planetary tracks into browser-ready structures (`build_render_data()`).
 *   **Plotly-Ready Porkchops**: Converts raw grid arrays into serialized Plotly-ready contour maps (`build_porkchop_plot()`), replacing NaN values with JSON-serializable `None` values and identifying the global energy minimum.
 
 
