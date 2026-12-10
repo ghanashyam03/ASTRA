@@ -4,12 +4,12 @@
 **Verdict:** **PASS**
 
 ### Evidence
-- [test_known_infeasible_flybys.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/regression/test_known_infeasible_flybys.py)
-- [test_single_flyby_validation.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/benchmark/test_single_flyby_validation.py)
+- [test_known_infeasible_flybys.py](../../tests/regression/test_known_infeasible_flybys.py)
+- [test_single_flyby_validation.py](../../tests/benchmark/test_single_flyby_validation.py)
 
 ### Proof & Details
-- **Impossible Geometry Rejection:** As proven by [test_known_infeasible_flybys.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/regression/test_known_infeasible_flybys.py), the physics gate structurally rejects impossible geometries. It runs assertions against a regression bank in [known_infeasible_cases.json](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/regression/known_infeasible_cases.json) derived from hand calculations. For example, the Venus 2032 original failure (demanding a 156.85° turn angle at $v_{\infty} = 13.355$ km/s where the physical unpowered deflection ceiling is 25.75°) and an Earth-grazing extreme turn (179° turn at 10.0 km/s) are correctly classified as unachievable (`is_achievable_unpowered = False` and `is_achievable_with_unlimited_burn = False`).
-- **Historical Acceptability:** As proven by [test_single_flyby_validation.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/benchmark/test_single_flyby_validation.py), real historical flybys are successfully accepted by the feasibility gate. The Mariner 10 (Venus), Voyager 1 (Jupiter), and Voyager 2 (Saturn) flybys are verified to be achievable unpowered under the exact conditions they occurred. Furthermore, when the turn angle of a real flyby is artificially inflated (e.g. Venus 1990 turn angle + 130°), the gate correctly and dynamically rejects it.
+- **Impossible Geometry Rejection:** As proven by [test_known_infeasible_flybys.py](../../tests/regression/test_known_infeasible_flybys.py), the physics gate structurally rejects impossible geometries. It runs assertions against a regression bank in [known_infeasible_cases.json](../../tests/regression/known_infeasible_cases.json) derived from hand calculations. For example, the Venus 2032 original failure (demanding a 156.85° turn angle at $v_{\infty} = 13.355$ km/s where the physical unpowered deflection ceiling is 25.75°) and an Earth-grazing extreme turn (179° turn at 10.0 km/s) are correctly classified as unachievable (`is_achievable_unpowered = False` and `is_achievable_with_unlimited_burn = False`).
+- **Historical Acceptability:** As proven by [test_single_flyby_validation.py](../../tests/benchmark/test_single_flyby_validation.py), real historical flybys are successfully accepted by the feasibility gate. The Mariner 10 (Venus), Voyager 1 (Jupiter), and Voyager 2 (Saturn) flybys are verified to be achievable unpowered under the exact conditions they occurred. Furthermore, when the turn angle of a real flyby is artificially inflated (e.g. Venus 1990 turn angle + 130°), the gate correctly and dynamically rejects it.
 
 ---
 
@@ -17,17 +17,17 @@
 **Verdict:** **PASS**
 
 ### Evidence
-- [test_chain_solver.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_chain_solver.py)
-- [test_chain_solver_repeated_body.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_chain_solver_repeated_body.py)
-- [test_chain_solver_origin_repeats_as_flyby.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_chain_solver_origin_repeats_as_flyby.py)
-- [test_venus_flyby_redone.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/benchmark/test_venus_flyby_redone.py)
+- [test_chain_solver.py](../../tests/unit/optimization/test_chain_solver.py)
+- [test_chain_solver_repeated_body.py](../../tests/unit/optimization/test_chain_solver_repeated_body.py)
+- [test_chain_solver_origin_repeats_as_flyby.py](../../tests/unit/optimization/test_chain_solver_origin_repeats_as_flyby.py)
+- [test_venus_flyby_redone.py](../../tests/benchmark/test_venus_flyby_redone.py)
 
 ### Proof & Details
-- **Self-Consistency Checks:** The Venus mission redo in [test_venus_flyby_redone.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/benchmark/test_venus_flyby_redone.py) verifies that the optimized Earth-Venus-Mars trajectory is fully consistent. Independently re-running the chain solver on the optimal departure epoch and leg TOFs yields the exact same total $\Delta v$ (re-verified to a tolerance of $< 1\times10^{-9}$ km/s), identical flight durations, and identical leg-by-leg periapsis altitudes and burn magnitudes.
-- **Deflection Enforcement:** In [test_chain_solver.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_chain_solver.py), the chain solver successfully catches and rejects the Earth-Venus-Mars 2032 infeasible configuration by evaluating flyby geometry pre-filtering prior to assembling any trajectory.
+- **Self-Consistency Checks:** The Venus mission redo in [test_venus_flyby_redone.py](../../tests/benchmark/test_venus_flyby_redone.py) verifies that the optimized Earth-Venus-Mars trajectory is fully consistent. Independently re-running the chain solver on the optimal departure epoch and leg TOFs yields the exact same total $\Delta v$ (re-verified to a tolerance of $< 1\times10^{-9}$ km/s), identical flight durations, and identical leg-by-leg periapsis altitudes and burn magnitudes.
+- **Deflection Enforcement:** In [test_chain_solver.py](../../tests/unit/optimization/test_chain_solver.py), the chain solver successfully catches and rejects the Earth-Venus-Mars 2032 infeasible configuration by evaluating flyby geometry pre-filtering prior to assembling any trajectory.
 - **Indexing and Epoch Correctness:** 
-  - In [test_chain_solver_repeated_body.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_chain_solver_repeated_body.py), a Cassini-like sequence visiting the same body consecutively (Venus-Venus) queries Venus's positions at the two distinct epochs (separated by 400 days and 138,570,017 km), preventing epoch reuse bugs.
-  - In [test_chain_solver_origin_repeats_as_flyby.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_chain_solver_origin_repeats_as_flyby.py), a MESSENGER-like sequence where the launch origin body (Earth) is reused as a flyby (~1 year later) correctly queries Earth's position at the distinct launch and flyby epochs (separated by 654,188 km due to Earth's orbital movement over exactly 365 days), proving that the solver does not reuse the origin state.
+  - In [test_chain_solver_repeated_body.py](../../tests/unit/optimization/test_chain_solver_repeated_body.py), a Cassini-like sequence visiting the same body consecutively (Venus-Venus) queries Venus's positions at the two distinct epochs (separated by 400 days and 138,570,017 km), preventing epoch reuse bugs.
+  - In [test_chain_solver_origin_repeats_as_flyby.py](../../tests/unit/optimization/test_chain_solver_origin_repeats_as_flyby.py), a MESSENGER-like sequence where the launch origin body (Earth) is reused as a flyby (~1 year later) correctly queries Earth's position at the distinct launch and flyby epochs (separated by 654,188 km due to Earth's orbital movement over exactly 365 days), proving that the solver does not reuse the origin state.
 - **Conclusion:** Across all these indexing, composition, and self-consistency tests, the chain solver is structurally sound and never reports an inconsistent or unphysical $\Delta v$.
 
 ---
@@ -36,9 +36,9 @@
 **Verdict:** **NO (Correctly Non-Converged under patched-conics limits)**
 
 ### Evidence
-- [galileo_veega_report.md](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/docs/validation/galileo_veega_report.md)
-- [messenger_chain_report.md](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/docs/validation/messenger_chain_report.md)
-- [voyager2_divergence_report.md](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/docs/validation/voyager2_divergence_report.md)
+- [galileo_veega_report.md](galileo_veega_report.md)
+- [messenger_chain_report.md](messenger_chain_report.md)
+- [voyager2_divergence_report.md](voyager2_divergence_report.md)
 
 ### Mission-by-Mission Characterization
 1. **Galileo VEEGA:** 
@@ -57,7 +57,7 @@
 **Verdict:** **NO for high-fidelity outer planet missions; YES for directional geometry.**
 
 ### Evidence
-- [instantaneous_flyby_approximation_report.md](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/docs/validation/instantaneous_flyby_approximation_report.md)
+- [instantaneous_flyby_approximation_report.md](instantaneous_flyby_approximation_report.md)
 
 ### Analysis of Measured Discrepancies
 - **Angular Agreement:** The analytical Rodrigues rotation introduces virtually zero angular error relative to the two-body Keplerian flyby itself ($1.71 \times 10^{-6}$ degrees for Jupiter, and $0.00$ degrees for Saturn and Uranus), indicating that the directional deflection physics is exact.
@@ -73,12 +73,12 @@
 **Verdict:** **YES**
 
 ### Evidence
-- [test_audit_layer.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_audit_layer.py)
-- [test_surrogate_audit_template.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/neural/test_surrogate_audit_template.py)
+- [test_audit_layer.py](../../tests/unit/optimization/test_audit_layer.py)
+- [test_surrogate_audit_template.py](../../tests/unit/neural/test_surrogate_audit_template.py)
 
 ### Proof & Details
-- **Auditor Discriminative Power:** In [test_audit_layer.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/optimization/test_audit_layer.py), the independent auditor correctly catches a reconstructed Venus bug signature (where the trajectory reports zero delta-v but implies a turn angle far exceeding Venus's physical ceiling) and raises an `AuditFailure`. It also correctly passes clean Saturn flybys and valid chain solver outputs, and verifies that the storage persistence hook (`save_trajectory` with `audit_before_save=True`) successfully blocks saving invalid trajectories.
-- **Surrogate Calibration:** In [test_surrogate_audit_template.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/unit/neural/test_surrogate_audit_template.py), the surrogate audit template correctly reproduces the known qualitative PINN audit verdict: poor absolute regressor (accuracy within 1 km/s is $< 0.5$, MAE is large) but positive Spearman rank correlation. This validates that the audit template works correctly and can prevent future neural surrogates from outputting unphysical absolute values while preserving their usefulness as rankers/pruners.
+- **Auditor Discriminative Power:** In [test_audit_layer.py](../../tests/unit/optimization/test_audit_layer.py), the independent auditor correctly catches a reconstructed Venus bug signature (where the trajectory reports zero delta-v but implies a turn angle far exceeding Venus's physical ceiling) and raises an `AuditFailure`. It also correctly passes clean Saturn flybys and valid chain solver outputs, and verifies that the storage persistence hook (`save_trajectory` with `audit_before_save=True`) successfully blocks saving invalid trajectories.
+- **Surrogate Calibration:** In [test_surrogate_audit_template.py](../../tests/unit/neural/test_surrogate_audit_template.py), the surrogate audit template correctly reproduces the known qualitative PINN audit verdict: poor absolute regressor (accuracy within 1 km/s is $< 0.5$, MAE is large) but positive Spearman rank correlation. This validates that the audit template works correctly and can prevent future neural surrogates from outputting unphysical absolute values while preserving their usefulness as rankers/pruners.
 - **Conclusion:** The audit infrastructure provides a robust safety net that will prevent regression or scientific invalidity in future CR3BP/low-thrust developments.
 
 ---
@@ -122,8 +122,8 @@ Every component added in prompts 31–42 has been verified to be optional with r
 
 ### 4. Verification of Temporary Implementations, TODOs, and Code Quality
 We audited the source code and confirmed there are no temporary implementations, disabled assertions, or placeholder logic in the patched-conics pipeline. Only two minor documentation/refactoring TODOs exist:
-- `# TODO: Implement a CI enforcement test...` in [surrogate_audit.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/src/astra/neural/surrogate_audit.py#L8) (developer tooling only).
-- `# TODO: Refactor this to use two-body Keplerian propagation...` in [audit.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/src/astra/optimization/audit.py#L89) (auditor robustness enhancement).
+- `# TODO: Implement a CI enforcement test...` in [surrogate_audit.py](../../src/astra/neural/surrogate_audit.py#L8) (developer tooling only).
+- `# TODO: Refactor this to use two-body Keplerian propagation...` in [audit.py](../../src/astra/optimization/audit.py#L89) (auditor robustness enhancement).
 No disabled assertions or relaxed tolerances exist in the trajectory optimization pipeline.
 
 ### 5. Personal Verdict on Starting CR3BP Development Today

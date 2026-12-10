@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from astra import __version__
 from astra.api import dependencies as deps
 from astra.api.middleware.logging import RequestLoggingMiddleware
 from astra.api.routes.health import router as health_router
@@ -52,7 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(
     title="ASTRA",
     description="Autonomous Space Trajectory Reasoning Architecture",
-    version="0.1.0",
+    version=__version__,
     lifespan=lifespan,
 )
 

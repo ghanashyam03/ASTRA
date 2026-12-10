@@ -244,7 +244,7 @@ To maintain the scientific credibility of ASTRA, validations are classified into
     *   Establish that inner planets (Mercury, Venus, Earth, Mars) show the largest displacement ratios due to high orbital velocities, whereas outer planets show the smallest.
 *   **Expected Outputs**: Mercury shows the highest ratio (~15.7 - 23.3) and Neptune the lowest (~1.1), with the outward-decreasing trend strictly robust.
 *   **Runtime Characteristics**: $< 50$ ms.
-*   **Limitations & Simplifications**: Only a screening metric; a large ratio does not automatically imply large trajectory error, nor does a small ratio prove patched-conics is exact. Detailed findings are documented in [displacement_ratio_findings.md](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/docs/validation/displacement_ratio_findings.md).
+*   **Limitations & Simplifications**: Only a screening metric; a large ratio does not automatically imply large trajectory error, nor does a small ratio prove patched-conics is exact. Detailed findings are documented in [displacement_ratio_findings.md](validation/displacement_ratio_findings.md).
 
 
 

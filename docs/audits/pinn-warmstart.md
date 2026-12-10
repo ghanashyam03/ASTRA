@@ -7,14 +7,14 @@ This document compiles the code changes, implementation details, training and wa
 ## 1. Files Modified and Added
 
 The following files were modified or added:
-* **[pipeline.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/src/astra/neural/training/pipeline.py)**: Added `generate_pinn_dataset()` for Lambert regression data.
-* **[engine.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/src/astra/optimization/engine.py)**:
+* **[pipeline.py](../../src/astra/neural/training/pipeline.py)**: Added `generate_pinn_dataset()` for Lambert regression data.
+* **[engine.py](../../src/astra/optimization/engine.py)**:
   * Modified `optimize_mission_bayesian()` signature and added a warm-start logic block before optimization.
   * Added `optimize_mission_pinn_accelerated()` convenience function.
   * Added alias `optimize_mission_with_flyby = optimize_mission_mcts` to satisfy prerequisite checks.
-* **[__init__.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/src/astra/optimization/__init__.py)**: Exported `optimize_mission_pinn_accelerated` and `optimize_mission_with_flyby`.
-* **[cli.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/src/astra/cli.py)**: Added `"pinn"` strategy to parser options and dispatched command optimization to `optimize_mission_pinn_accelerated()`.
-* **[test_pinn_warmstart.py](file:///c:/Users/ghana/OneDrive/Desktop/ASTRA/astra/tests/integration/test_pinn_warmstart.py)**: [NEW] Added dataset generation and optimization warm-start convergence quality tests.
+* **[__init__.py](../../src/astra/optimization/__init__.py)**: Exported `optimize_mission_pinn_accelerated` and `optimize_mission_with_flyby`.
+* **[cli.py](../../src/astra/cli.py)**: Added `"pinn"` strategy to parser options and dispatched command optimization to `optimize_mission_pinn_accelerated()`.
+* **[test_pinn_warmstart.py](../../tests/integration/test_pinn_warmstart.py)**: [NEW] Added dataset generation and optimization warm-start convergence quality tests.
 
 ---
 
