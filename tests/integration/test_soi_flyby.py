@@ -53,10 +53,11 @@ def test_planet_track_matches_spice(kernel: PhysicsKernel, epoch: float) -> None
 def test_soi_passage_matches_independent_heliocentric_integration(
     kernel: PhysicsKernel, epoch: float, body_name: str, v_inf: float, alt_km: float
 ) -> None:
-    """Integrating the heliocentric equations of motion (fixed Sun + planet queried
-    from SPICE at every step) outward from periapsis must reproduce the SOI entry
-    and exit states. Each half is checked from periapsis: integrating from entry
-    *through* periapsis would amplify metre-level differences into kilometres."""
+    """Integrating the heliocentric equations of motion (Sun + planet with its
+    indirect term, planet queried from SPICE at every step) outward from periapsis
+    must reproduce the SOI entry and exit states. Each half is checked from
+    periapsis: integrating from entry *through* periapsis would amplify metre-level
+    differences into kilometres."""
     from astra.physics.soi_flyby import hyperbolic_periapsis_state, soi_passage
     from astra.state.orbital_state import GM, PHYSICAL_RADIUS, CelestialBody
 
@@ -74,8 +75,13 @@ def test_soi_passage_matches_independent_heliocentric_integration(
 
     def rhs(t: float, y: np.ndarray) -> np.ndarray:
         r = y[:3]
-        d_p = r - kernel.get_body_state(body, t).position
-        a = -mu_s * r / np.linalg.norm(r) ** 3 - mu_p * d_p / np.linalg.norm(d_p) ** 3
+        r_pl = kernel.get_body_state(body, t).position
+        d_p = r - r_pl
+        a = (
+            -mu_s * r / np.linalg.norm(r) ** 3
+            - mu_p * d_p / np.linalg.norm(d_p) ** 3
+            - mu_p * r_pl / np.linalg.norm(r_pl) ** 3  # indirect term
+        )
         return np.concatenate([y[3:], a])
 
     planet = kernel.get_body_state(body, epoch)
@@ -148,3 +154,33 @@ def test_invalid_flyby_model_rejected(kernel: PhysicsKernel) -> None:
     )
     with pytest.raises(ValueError):
         MGA1DSMEvaluator(problem, kernel, flyby_model="n_body")
+
+
+def test_planet_track_fast_path_matches_spline(kernel: PhysicsKernel, epoch: float) -> None:
+    from astra.physics.soi_flyby import PlanetTrack
+    from astra.state.orbital_state import CelestialBody
+
+    track = PlanetTrack(kernel, CelestialBody.JUPITER, epoch - 90 * DAY, epoch + 90 * DAY)
+    for t in np.linspace(epoch - 90 * DAY, epoch + 90 * DAY, 101):
+        np.testing.assert_allclose(track.position_xyz(float(t)), track(float(t)), rtol=0, atol=1e-6)
+
+
+def test_long_periapsis_arcs_are_numerically_converged(kernel: PhysicsKernel, epoch: float) -> None:
+    """A 300-day backward arc through a 300 km Earth periapsis (as on Galileo's
+    resonant leg) must not change materially when the integration is tightened."""
+    from astra.physics.soi_flyby import PlanetTrack, propagate_from_periapsis
+    from astra.state.orbital_state import PHYSICAL_RADIUS, CelestialBody
+
+    body = CelestialBody.EARTH
+    v_inf = np.array([-5.94, -6.0, -0.58])
+    rp = PHYSICAL_RADIUS[body] + 300.0
+    t_end = epoch - 300 * DAY
+    track = PlanetTrack(kernel, body, t_end - DAY, epoch + DAY)
+    r1, v1 = propagate_from_periapsis(kernel, body, epoch, v_inf, rp, 0.4, t_end, track=track)
+    r2, v2 = propagate_from_periapsis(
+        kernel, body, epoch, v_inf, rp, 0.4, t_end, track=track, rtol=1e-13, atol=1e-8
+    )
+    # 300 days at ~30 km/s is ~8e8 km of path; agreement to a few km is a relative
+    # accuracy of ~1e-8 and an equivalent velocity error below 1e-7 km/s.
+    assert np.linalg.norm(r1 - r2) < 5.0
+    assert np.linalg.norm(v1 - v2) < 1e-6

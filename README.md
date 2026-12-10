@@ -609,11 +609,24 @@ The gated chain solver joins consecutive bodies with Lambert arcs and then asks 
 from astra.optimization.mga_dsm import optimize_mga_1dsm, problem_from_mission, refine_three_body
 problem = problem_from_mission(mission)          # mission with a flyby_sequence
 result = optimize_mga_1dsm(problem, kernel, seed=0)
-hifi = refine_three_body(problem, kernel, result.best_x)   # Sun + planet inside each SOI
+hifi = refine_three_body(problem, kernel, result.best_x)   # Sun + planet half-legs
 ```
 
-### Three-Body Flybys Inside the Sphere of Influence (`astra.physics.soi_flyby`)
-Zero-radius patched conics ignore the Sun while the spacecraft is inside a planet's SOI. That approximation is worst at the giant planets, whose SOI is crossed over months. With `flyby_model="three_body"`, each encounter is anchored at the periapsis given by the decision vector and integrated backwards to SOI entry and forwards to SOI exit (DOP853) under the planet's gravity and the Sun's, with the planet on its real ephemeris. The heliocentric arcs then end and restart at those integrated boundary states, with a fixed-point solve matching the incoming excess velocity, so the trajectory is continuous at the real SOI boundary. The integration agrees with an independent heliocentric integration to better than 50 m and 0.1 mm/s (`tests/integration/test_soi_flyby.py`). Launch is still patched at the launch planet's centre.
+### Sun + Planet Half-Legs (`flyby_model="three_body"`, `astra.physics.soi_flyby`)
+Zero-radius patched conics ignore the Sun while the spacecraft is near a planet, and ignore the planet everywhere else. The error is largest at the giant planets. Jupiter's gravity is still significant far outside its sphere of influence (SOI), so joining Sun-only arcs at *any* finite SOI radius leaves an error that depends on where the boundary is drawn. We measured this on Galileo's Jupiter arrival: the cost moved from 8.2 km/s to 1.2 km/s as the boundary went from 0.25× to 2× the Laplace SOI.
+
+The three-body model therefore has no SOI cut-off. Each leg is split at its DSM:
+*   the half-leg after a flyby is integrated forwards from that flyby's periapsis;
+*   the half-leg before an encounter is integrated backwards from its periapsis;
+*   both use the heliocentric restricted three-body equations (fixed Sun, planet on its SPICE ephemeris, DOP853 at rtol 1e-12).
+
+The incoming excess velocity of each encounter is solved with a Broyden iteration, so that the backward half-leg passes through the DSM point. The periapsis radius and B-plane angle keep their meaning from the decision vector. `refine_three_body` re-optimizes a patched solution under this model.
+
+Validation is in `tests/integration/test_soi_flyby.py`:
+*   agreement with an independent integration to better than 50 m and 0.1 mm/s;
+*   tolerance-convergence checks on 300-day arcs.
+
+Limitations: launch is still patched at Earth's centre, and each half-leg feels only its own planet (plus the Sun).
 
 ## Mission Phase Planning with MCTS (`astra.optimization.mcts`)
 
@@ -646,7 +659,7 @@ Infeasible or incomplete sequences receive a reward of $0.0$, ensuring the plann
 *   **Multi-Leg Chain Resolver**: `resolve_flyby_chain` algorithm for deterministic geometric and budget verification of gravity assist paths.
 
 ### Remaining Scientific Approximations
-*   **Instantaneous Flyby (Patched-Conics)**: The gated chain solver and MCTS planner treat flybys as instantaneous at the planet's heliocentric position; the heliocentric delta-v gained `dv_helio_km_s` is the patched-conics value ($||v_{\infty, out} - v_{\infty, in}||$). The MGA-1DSM solver can instead integrate each encounter through the SOI under Sun + planet gravity (`flyby_model="three_body"`). Heliocentric legs remain two-body (Sun only) in every model.
+*   **Instantaneous Flyby (Patched-Conics)**: The gated chain solver and MCTS planner treat flybys as instantaneous at the planet's heliocentric position; the heliocentric delta-v gained `dv_helio_km_s` is the patched-conics value ($||v_{\infty, out} - v_{\infty, in}||$). The MGA-1DSM solver can instead integrate every half-leg between a periapsis and a DSM under Sun + planet gravity (`flyby_model="three_body"`); other perturbations (other planets, SRP) are not included in either model.
 *   **Planar Orientation**: Choice of flyby orbit plane normal defaults to an arbitrary perpendicular axis if not explicitly provided.
 
 ### Intentionally Out of Scope

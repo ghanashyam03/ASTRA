@@ -186,3 +186,50 @@ def test_optimizer_is_deterministic_and_improves_on_random_search() -> None:
     assert r1.best.total_delta_v_km_s < random_best
     d = r1.to_dict()
     assert d["converged"] is True and len(d["best_x"]) == p.dimension
+
+
+@pytest.mark.parametrize("body_name", ["VENUS", "EARTH", "JUPITER"])
+def test_periapsis_geometry_matches_closed_form_flyby(body_name: str) -> None:
+    """Cross-check the two flyby implementations: propagating the periapsis state of
+    the hyperbola (used by the three-body model) far out along its asymptotes must
+    give back v_inf_in and the closed-form outgoing v_inf of unpowered_flyby (used by
+    the patched model)."""
+    from astra.physics.soi_flyby import hyperbolic_periapsis_state
+
+    mu = GM[body_name]
+    rp = PHYSICAL_RADIUS[CelestialBody[body_name]] * 1.5
+    v_body = np.array([-12.0, 30.0, 0.4])
+    rng = np.random.default_rng(4)
+    for _ in range(10):
+        v_inf_in = rng.normal(size=3) * 4.0
+        beta = float(rng.uniform(-math.pi, math.pi))
+        r_p, v_p, delta = hyperbolic_periapsis_state(v_inf_in, rp, beta, v_body, mu)
+        assert np.linalg.norm(r_p) == pytest.approx(rp, rel=1e-12)
+        assert float(np.dot(r_p, v_p)) == pytest.approx(0.0, abs=1e-6 * rp)  # periapsis
+        v_out, delta_closed = unpowered_flyby(v_inf_in, v_body, rp, beta, mu)
+        assert delta == pytest.approx(delta_closed, rel=1e-12)
+        # Along the asymptotes the velocity approaches v_inf as 1/r: the mismatch must
+        # shrink tenfold per tenfold distance and be tiny far out.
+        scale = float(np.linalg.norm(v_inf_in))
+        errors = []
+        for k in (1e7, 1e8):
+            t_far = k * rp / scale
+            _, v_after = propagate_kepler(r_p, v_p, t_far, mu)
+            _, v_before = propagate_kepler(r_p, v_p, -t_far, mu)
+            errors.append(
+                max(np.linalg.norm(v_after - v_out), np.linalg.norm(v_before - v_inf_in)) / scale
+            )
+        assert errors[1] < 1e-5
+        assert errors[1] == pytest.approx(errors[0] / 10.0, rel=0.05)
+
+
+def test_capture_insertion_matches_mission_delta_v_model() -> None:
+    """CaptureOrbit.insertion_delta_v must agree with astra.physics.maneuvers."""
+    from astra.physics.maneuvers import arrival_delta_v
+
+    r_j = PHYSICAL_RADIUS[CelestialBody.JUPITER]
+    for alt, ra, v_inf in ((214476.0, 1.9432e7, 5.6), (3000.0, None, 2.5), (1.0e5, 5.0e6, 8.0)):
+        rp = r_j + alt
+        cap = CaptureOrbit(rp, ra if ra is not None else rp)
+        expected = arrival_delta_v(np.array([v_inf, 0.0, 0.0]), alt, body="JUPITER", apoapsis_km=ra)
+        assert cap.insertion_delta_v(v_inf, GM["JUPITER"]) == pytest.approx(expected, rel=1e-12)

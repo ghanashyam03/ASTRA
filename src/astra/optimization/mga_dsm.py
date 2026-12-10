@@ -48,7 +48,7 @@ from scipy.optimize import differential_evolution, minimize
 from astra.physics.exceptions import PhysicsError
 from astra.physics.kepler import propagate_kepler
 from astra.physics.lambert import lambert_izzo, lambert_izzo_multirev
-from astra.physics.soi_flyby import PlanetTrack, SOIPassage, soi_crossing_time, soi_passage
+from astra.physics.soi_flyby import PlanetTrack, propagate_from_periapsis
 from astra.physics.vector import cross3
 from astra.state.orbital_state import GM, PHYSICAL_RADIUS, CelestialBody
 
@@ -63,12 +63,19 @@ DAY = 86400.0
 # Cost assigned to decision vectors whose Lambert/Kepler sub-problems fail.
 INFEASIBLE_COST = 1.0e3
 FLYBY_MODELS = ("patched", "three_body")
-# Fixed-point iteration on the incoming excess velocity in the three-body model.
+# Iteration on the incoming excess velocity in the three-body model.
 _THREE_BODY_MAX_ITER = 30
-_THREE_BODY_TOL_KM_S = 1.0e-9
-# Finite-difference step for local searches on the unit cube (1e-7 of each range:
-# ~0.3 s of launch epoch for a one-month window).
-_FD_STEP = 1.0e-7
+# The backward half-leg must reach the DSM point to within max(50 m, 1e-7 km/s x arc
+# duration): a gap dr after time dt is equivalent to a velocity error dr/dt, so this
+# caps the equivalent error at 0.1 mm/s while staying above the integration noise
+# (metres for short arcs, up to ~1 km for year-long arcs through low periapses).
+_THREE_BODY_TOL_KM = 5.0e-2
+_THREE_BODY_TOL_KM_S = 1.0e-7
+_MAX_TRACKS = 8  # planet ephemeris tracks cached per evaluator
+# Finite-difference step for three-body local searches on the unit cube. The
+# three-body cost carries ~2e-6 km/s of integration noise, so steps must be larger
+# than for the (noise-free) patched model, whose default is 1e-7 of each range.
+_FD_STEP_THREE_BODY = 1.0e-5
 
 
 @dataclass(frozen=True)
@@ -288,27 +295,37 @@ def unpowered_flyby(
     return v_out, delta
 
 
+def _lambert(
+    r1: np.ndarray, r2: np.ndarray, tof: float, revs: int, branch: str
+) -> tuple[np.ndarray, np.ndarray]:
+    """Lambert arc with a fixed number of revolutions and branch."""
+    if revs == 0:
+        v1, v2, ok = lambert_izzo(r1, r2, tof, MU_SUN)
+    else:
+        v1, v2, ok = lambert_izzo_multirev(r1, r2, tof, MU_SUN, revs, branch)
+    if not ok:
+        raise PhysicsError("Lambert solver did not converge.")
+    return v1, v2
+
+
 def _best_lambert(
     r1: np.ndarray, r2: np.ndarray, tof: float, v_ref: np.ndarray, max_revs: int
-) -> tuple[np.ndarray, np.ndarray, int]:
-    """Lambert arc minimising the departure impulse relative to ``v_ref`` over 0..max_revs."""
-    best: tuple[np.ndarray, np.ndarray, int] | None = None
+) -> tuple[np.ndarray, np.ndarray, int, str]:
+    """Lambert arc minimising the departure impulse relative to ``v_ref`` over 0..max_revs.
+
+    Returns the departure and arrival velocities, the revolution count and the branch.
+    """
+    best: tuple[np.ndarray, np.ndarray, int, str] | None = None
     best_dv = math.inf
-    try:
-        v1, v2, ok = lambert_izzo(r1, r2, tof, MU_SUN)
-        if ok:
-            best, best_dv = (v1, v2, 0), float(np.linalg.norm(v1 - v_ref))
-    except PhysicsError:
-        pass
-    for n in range(1, max_revs + 1):
-        for branch in ("low", "high"):
-            try:
-                v1, v2, ok = lambert_izzo_multirev(r1, r2, tof, MU_SUN, n, branch)
-            except PhysicsError:
-                continue
-            dv = float(np.linalg.norm(v1 - v_ref))
-            if ok and dv < best_dv:
-                best, best_dv = (v1, v2, n), dv
+    candidates = [(0, "low")] + [(n, b) for n in range(1, max_revs + 1) for b in ("low", "high")]
+    for revs, branch in candidates:
+        try:
+            v1, v2 = _lambert(r1, r2, tof, revs, branch)
+        except PhysicsError:
+            continue
+        dv = float(np.linalg.norm(v1 - v_ref))
+        if dv < best_dv:
+            best, best_dv = (v1, v2, revs, branch), dv
     if best is None:
         raise PhysicsError("No Lambert solution for this leg.")
     return best
@@ -331,11 +348,16 @@ class MGA1DSMEvaluator:
         centre and the Sun is ignored inside the sphere of influence. Fast; used for
         global search.
     ``"three_body"``
-        Each encounter is integrated through the planet's SOI under Sun + planet
-        gravity (:mod:`astra.physics.soi_flyby`), anchored at the periapsis given by
-        the decision vector. Heliocentric arcs end at the integrated SOI entry state
-        and restart from the SOI exit state, so the trajectory is continuous at the
-        real boundary. Launch is still patched at the launch planet's centre.
+        No sphere-of-influence cut-off. Each leg is split at its DSM: the half-leg
+        after a flyby is integrated forwards from that flyby's periapsis, and the
+        half-leg before an encounter backwards from its periapsis, each under the Sun
+        and that planet's gravity (planet on its ephemeris;
+        :func:`astra.physics.soi_flyby.propagate_from_periapsis`). The incoming
+        excess velocity of each encounter is solved (Broyden iteration) so that the
+        backward half-leg reaches the DSM point. The periapsis radius and B-plane angle
+        keep their meaning from the decision vector. The capture periapsis is
+        approached with B-plane angle 0. Launch is still patched at the launch
+        planet's centre (Sun-only arc from launch to the first DSM).
     """
 
     def __init__(
@@ -381,8 +403,10 @@ class MGA1DSMEvaluator:
         states = [self._state(body, float(ep)) for body, ep in zip(p.sequence, epochs)]
 
         r_body, v_body = states[0]
-        # Start of the current heliocentric arc (planet centre at launch; SOI exit
-        # after a flyby in the three-body model).
+        # Start of the current heliocentric arc: the planet centre (launch, and every
+        # flyby in the patched model) or, in the three-body model, the periapsis of
+        # the previous flyby, from which the arc is integrated under Sun + planet.
+        from_periapsis: tuple[CelestialBody, float, np.ndarray, float, float] | None = None
         t_start = float(t0)
         r_start = r_body
         v_start = v_body + vinf_launch * _launch_direction(u, v, r_body, v_body)
@@ -401,9 +425,20 @@ class MGA1DSMEvaluator:
             # The DSM epoch is a fraction of the encounter-to-encounter time of flight in
             # both models, so a decision vector means the same thing in each.
             t_dsm = float(epochs[i] + etas[i] * tofs[i])
-            if t_dsm <= t_start:
-                raise PhysicsError("DSM falls inside the departure sphere of influence.")
-            r_dsm, v_before = propagate_kepler(r_start, v_start, t_dsm - t_start, MU_SUN)
+            if from_periapsis is not None:
+                fb_body, fb_epoch, fb_vinf, fb_rp, fb_beta = from_periapsis
+                r_dsm, v_before = propagate_from_periapsis(
+                    self.kernel,
+                    fb_body,
+                    fb_epoch,
+                    fb_vinf,
+                    fb_rp,
+                    fb_beta,
+                    t_dsm,
+                    track=self._track(fb_body, fb_epoch, t_dsm),
+                )
+            else:
+                r_dsm, v_before = propagate_kepler(r_start, v_start, t_dsm - t_start, MU_SUN)
             max_revs = p.leg_max_revs[i] if p.leg_max_revs else 0
             target = p.sequence[i + 1]
             last = i == n - 1
@@ -443,12 +478,7 @@ class MGA1DSMEvaluator:
             r_b, v_b = states[i + 1]
             v_inf_out, delta = unpowered_flyby(v_inf_in, v_b, rp, beta, mu)
             if self.three_body:
-                passage = self._passage(body, float(epochs[i + 1]), v_inf_in, rp, beta)
-                t_start, r_start, v_start = (
-                    passage.exit_epoch,
-                    passage.exit_position,
-                    passage.exit_velocity,
-                )
+                from_periapsis = (body, float(epochs[i + 1]), v_inf_in, rp, beta)
                 self._last_v_inf = v_inf_out
             else:
                 t_start, r_start, v_start = float(epochs[i + 1]), r_b, v_b + v_inf_out
@@ -488,17 +518,20 @@ class MGA1DSMEvaluator:
             flyby_model=self.flyby_model,
         )
 
-    def _passage(
-        self, body: CelestialBody, epoch: float, v_inf_in: np.ndarray, rp: float, beta: float
-    ) -> SOIPassage:
-        dt = soi_crossing_time(body, rp, float(np.linalg.norm(v_inf_in)))
+    def _track(self, body: CelestialBody, epoch: float, t_other: float) -> PlanetTrack:
+        """Ephemeris track of ``body`` covering [epoch, t_other], reused within an evaluation."""
         key = (body, round(epoch, 3))
-        track = self._tracks.get(key)
-        if track is None or not track.covers(epoch - dt, epoch + dt):
-            pad = 0.5 * dt
-            track = PlanetTrack(self.kernel, body, epoch - dt - pad, epoch + dt + pad)
-            self._tracks = {key: track} | {k: t for k, t in self._tracks.items() if k[0] != body}
-        return soi_passage(self.kernel, body, epoch, v_inf_in, rp, beta, track=track)
+        track = self._tracks.pop(key, None)
+        lo, hi = min(epoch, t_other), max(epoch, t_other)
+        if track is None or not track.covers(lo, hi):
+            if track is not None:
+                lo, hi = min(lo, track.t0), max(hi, track.t1)
+            pad = 0.02 * (hi - lo) + 3600.0
+            track = PlanetTrack(self.kernel, body, lo - pad, hi + pad)
+        self._tracks[key] = track
+        while len(self._tracks) > _MAX_TRACKS:
+            self._tracks.pop(next(iter(self._tracks)))
+        return track
 
     def _arrive(
         self,
@@ -512,16 +545,17 @@ class MGA1DSMEvaluator:
         rp: float | None,
         beta: float,
     ) -> tuple[np.ndarray, np.ndarray, int]:
-        """Post-DSM Lambert arc to the next encounter.
+        """Post-DSM arc to the next encounter.
 
         Returns the post-DSM velocity, the incoming excess velocity and the number of
-        Lambert revolutions. In the patched model the arc ends at the planet centre at
-        the encounter epoch. In the three-body model it ends at the SOI entry state of
-        the Sun + planet hyperbola through the prescribed periapsis, found by a
-        fixed-point iteration on the incoming excess velocity.
+        Lambert revolutions. In the patched model the arc is a Lambert arc to the planet
+        centre at the encounter epoch. In the three-body model it is the backward
+        integration (Sun + planet) from the encounter's periapsis, and the incoming
+        excess velocity is solved so that it passes through the DSM point.
         """
         r_b, v_b = body_state
-        v_after, v_arr, revs = _best_lambert(r_dsm, r_b, epoch - t_dsm, v_before, max_revs)
+        tof = epoch - t_dsm
+        v_after, v_arr, revs, branch = _best_lambert(r_dsm, r_b, tof, v_before, max_revs)
         v_inf = v_arr - v_b
         if not self.three_body:
             return v_after, v_inf, revs
@@ -530,18 +564,32 @@ class MGA1DSMEvaluator:
             if self.problem.capture_orbit is None:
                 return v_after, v_inf, revs
             rp = self.problem.capture_orbit.periapsis_radius_km
+        track = self._track(body, epoch, t_dsm)
+        tol_km = max(_THREE_BODY_TOL_KM, _THREE_BODY_TOL_KM_S * tof)
+        # Solve G(v_inf) = 0 with G = L(r_dsm) - L(r_back(v_inf)), where L(r) is the arrival
+        # velocity of the Sun-only Lambert arc from r to the planet centre: a well-scaled
+        # two-body surrogate whose Jacobian is close to -I, refined by Broyden updates.
+        target = v_arr
+        jac_inv = -np.eye(3)
+        g_prev: np.ndarray | None = None
+        step: np.ndarray | None = None
         for _ in range(_THREE_BODY_MAX_ITER):
-            passage = self._passage(body, epoch, v_inf, rp, beta)
-            if passage.entry_epoch <= t_dsm:
-                raise PhysicsError("DSM falls inside the arrival sphere of influence.")
-            v_after, v_arr, revs = _best_lambert(
-                r_dsm, passage.entry_position, passage.entry_epoch - t_dsm, v_before, max_revs
+            r_back, v_back = propagate_from_periapsis(
+                self.kernel, body, epoch, v_inf, rp, beta, t_dsm, track=track
             )
-            mismatch = v_arr - passage.entry_velocity
-            if float(np.linalg.norm(mismatch)) < _THREE_BODY_TOL_KM_S:
-                return v_after, v_inf, revs
-            v_inf = v_inf + mismatch
-        raise PhysicsError("Three-body SOI patch did not converge.")
+            if float(np.linalg.norm(r_back - r_dsm)) < tol_km:
+                return v_back, v_inf, revs
+            _, s_arr = _lambert(r_back, r_b, tof, revs, branch)
+            g = target - s_arr
+            if g_prev is not None and step is not None:
+                dg = g - g_prev
+                denom = float(step @ jac_inv @ dg)
+                if abs(denom) > 1e-30:
+                    jac_inv = jac_inv + np.outer(step - jac_inv @ dg, step @ jac_inv) / denom
+            step = -(jac_inv @ g)
+            v_inf = v_inf + step
+            g_prev = g
+        raise PhysicsError("Three-body half-leg did not reach the DSM point.")
 
 
 @dataclass
@@ -585,14 +633,16 @@ class _UnitCubeObjective:
         return self.evaluator.cost(self.to_x(z))
 
 
-def _local_search(f: _UnitCubeObjective, z0: np.ndarray, maxiter: int) -> tuple[np.ndarray, float]:
+def _local_search(
+    f: _UnitCubeObjective, z0: np.ndarray, maxiter: int, fd_step: float = 1.0e-7
+) -> tuple[np.ndarray, float]:
     """Bounded quasi-Newton refinement (L-BFGS-B, finite-difference gradients)."""
     res = minimize(
         f,
         z0,
         method="L-BFGS-B",
         bounds=[(0.0, 1.0)] * len(z0),
-        options={"maxiter": maxiter, "eps": _FD_STEP},
+        options={"maxiter": maxiter, "eps": fd_step},
     )
     z, cost = np.clip(np.asarray(res.x, dtype=np.float64), 0.0, 1.0), float(res.fun)
     start_cost = f(z0)
@@ -709,16 +759,17 @@ def refine_three_body(
 ) -> MGA1DSMResult:
     """Re-optimize a patched-conic solution locally under the three-body flyby model.
 
-    The patched optimum is first re-evaluated with every encounter integrated through
-    its sphere of influence (Sun + planet); a bounded L-BFGS-B search then removes
-    the extra DSM Δv the more accurate flyby model requires.
+    The patched optimum is first re-evaluated with every half-leg integrated under
+    Sun + planet gravity; a bounded L-BFGS-B search then removes the extra DSM Δv
+    that the more accurate model requires. ``restart_costs`` holds the three-body
+    cost before and after the local search.
     """
     evaluator = MGA1DSMEvaluator(problem, kernel, flyby_model="three_body")
     f = _UnitCubeObjective(evaluator)
     start = time.perf_counter()
     z0 = f.to_z(x0)
     initial = f(z0)
-    z, cost = _local_search(f, z0, local_maxiter)
+    z, cost = _local_search(f, z0, local_maxiter, fd_step=_FD_STEP_THREE_BODY)
     best_x = f.to_x(z)
     best = evaluator.evaluate(best_x) if cost < INFEASIBLE_COST else None
     return MGA1DSMResult(

@@ -13,18 +13,27 @@ moving ephemeris:
 * The resulting heliocentric entry and exit states replace the zero-radius
   patch point, so the heliocentric legs are joined at the real SOI boundary.
 
-Dynamical model: in heliocentric ecliptic coordinates (the same frame as the
-Keplerian legs outside the SOI, with the Sun fixed at the origin) the
-spacecraft is attracted by the Sun and by the planet, and the planet follows
-its real ephemeris. The equations are integrated relative to the planet, where
-the state near periapsis is small and well conditioned::
+:func:`propagate_from_periapsis` integrates the same dynamics from periapsis to an
+arbitrary epoch with no boundary at all; the MGA-1DSM three-body model uses it,
+because joining Sun-only arcs at a finite SOI radius leaves an error that depends
+on where the boundary is drawn (the planet's remaining potential is dropped).
 
-    r'' = -mu_p r / |r|^3 - mu_sun (R + r) / |R + r|^3 - R''
+Dynamical model (restricted three-body problem) in heliocentric ecliptic
+coordinates, the frame of the Keplerian legs. The spacecraft is attracted by the
+Sun and by the planet, which moves on its real ephemeris ``R(t)``. Because the
+heliocentric frame is accelerated by the planet's pull on the Sun, the planet
+term has the usual direct and indirect parts::
 
-with ``R`` the planet's heliocentric position and ``R''`` its acceleration, both
-taken from a spline fitted to the ephemeris. (Using ``R''`` from the ephemeris
-rather than the Sun's pull alone matters for Earth, whose centre is also pulled
-around by the Moon.) The integrator is the explicit Runge-Kutta 8(5,3) (DOP853).
+    r'' = -mu_sun r / |r|^3 - mu_p [ (r - R) / |r - R|^3 + R / |R|^3 ]
+
+(Omitting the indirect part would add a spurious uniform acceleration
+mu_p / |R|^2, about 2e-10 km/s^2 at Jupiter, worth metres per second over a
+half-leg of hundreds of days.)
+
+``R(t)`` comes from a cubic spline through SPICE positions every 6 hours
+(sub-metre accurate). Only the planet's *position* enters the equations, so no
+numerically differentiated planet acceleration is needed. The integrator is the
+explicit Runge-Kutta 8(5,3) (DOP853) at tight tolerances.
 """
 
 from __future__ import annotations
@@ -116,7 +125,14 @@ class PlanetTrack:
         ts = np.linspace(t0, t1, n)
         pos = np.array([kernel.get_body_state(body, float(t)).position for t in ts])
         self._spline = CubicSpline(ts, pos, axis=0)
-        self._accel = self._spline.derivative(2)
+        # Raw piecewise-cubic coefficients for the allocation-free evaluator used
+        # inside the integrator: pos = ((c0 dx + c1) dx + c2) dx + c3 on uniform knots.
+        self._knot0 = float(ts[0])
+        self._h = float(ts[1] - ts[0])
+        self._coef: list[list[tuple[float, float, float]]] = [
+            [tuple(float(v) for v in self._spline.c[k, i]) for k in range(4)]  # type: ignore[misc]
+            for i in range(n - 1)
+        ]
 
     def covers(self, t0: float, t1: float) -> bool:
         return self.t0 <= min(t0, t1) and max(t0, t1) <= self.t1
@@ -125,9 +141,16 @@ class PlanetTrack:
         """Heliocentric position (km)."""
         return np.asarray(self._spline(t), dtype=np.float64)
 
-    def acceleration(self, t: float) -> np.ndarray:
-        """Heliocentric acceleration (km/s^2)."""
-        return np.asarray(self._accel(t), dtype=np.float64)
+    def position_xyz(self, t: float) -> tuple[float, float, float]:
+        """Heliocentric position as plain floats (fast path for integrators)."""
+        i = min(max(int((t - self._knot0) / self._h), 0), len(self._coef) - 1)
+        dx = t - (self._knot0 + i * self._h)
+        c0, c1, c2, c3 = self._coef[i]
+        return (
+            ((c0[0] * dx + c1[0]) * dx + c2[0]) * dx + c3[0],
+            ((c0[1] * dx + c1[1]) * dx + c2[1]) * dx + c3[1],
+            ((c0[2] * dx + c1[2]) * dx + c2[2]) * dx + c3[2],
+        )
 
 
 def soi_crossing_time(
@@ -144,22 +167,35 @@ def _integrate(
     t0: float,
     t1: float,
     mu_p: float,
-    planet_pos: PlanetTrack,
+    planet: PlanetTrack,
     rtol: float,
     atol: float,
 ) -> tuple[np.ndarray, np.ndarray, float]:
-    """Integrate planet-centred motion with solar tides from t0 to t1.
+    """Integrate the heliocentric restricted three-body problem from t0 to t1.
 
-    Returns the final position, velocity and the minimum radius reached.
+    Takes and returns heliocentric states; also returns the minimum distance to the
+    planet over the integration steps.
     """
 
     def rhs(t: float, y: np.ndarray) -> np.ndarray:
-        r = y[:3]
-        r_helio = planet_pos(t) + r
-        rn = math.sqrt(float(r @ r))
-        hn = math.sqrt(float(r_helio @ r_helio))
-        a = -mu_p * r / rn**3 - MU_SUN * r_helio / hn**3 - planet_pos.acceleration(t)
-        return np.concatenate([y[3:], a])
+        # Plain-float arithmetic: called ~10^4 times per arc, where small NumPy
+        # operations would dominate the cost.
+        x, yy, z, vx, vy, vz = (float(v) for v in y)
+        px, py, pz = planet.position_xyz(t)
+        dx, dy, dz = x - px, yy - py, z - pz
+        ks = MU_SUN / (x * x + yy * yy + z * z) ** 1.5
+        kp = mu_p / (dx * dx + dy * dy + dz * dz) ** 1.5  # direct planet term
+        ki = mu_p / (px * px + py * py + pz * pz) ** 1.5  # indirect term (planet pulls Sun)
+        return np.array(
+            [
+                vx,
+                vy,
+                vz,
+                -ks * x - kp * dx - ki * px,
+                -ks * yy - kp * dy - ki * py,
+                -ks * z - kp * dz - ki * pz,
+            ]
+        )
 
     sol = solve_ivp(
         rhs,
@@ -171,9 +207,9 @@ def _integrate(
         dense_output=False,
     )
     if not sol.success:
-        raise PropagationError(f"SOI integration failed: {sol.message}")
-    radii = np.linalg.norm(sol.y[:3], axis=0)
-    return sol.y[:3, -1], sol.y[3:, -1], float(radii.min())
+        raise PropagationError(f"Three-body integration failed: {sol.message}")
+    rel = sol.y[:3] - np.array([planet(float(t)) for t in sol.t]).T
+    return sol.y[:3, -1].copy(), sol.y[3:, -1].copy(), float(np.linalg.norm(rel, axis=0).min())
 
 
 def soi_passage(
@@ -183,7 +219,7 @@ def soi_passage(
     v_inf_in: np.ndarray,
     rp: float,
     beta: float,
-    rtol: float = 1e-11,
+    rtol: float = 1e-12,
     atol: float = 1e-6,
     soi_radius_km: float | None = None,
     track: PlanetTrack | None = None,
@@ -210,8 +246,9 @@ def soi_passage(
     r_soi = soi_radius_km if soi_radius_km is not None else compute_soi_radius(body.value)
     if rp >= r_soi:
         raise PropagationError("Periapsis lies outside the sphere of influence.")
-    v_body = kernel.get_body_state(body, periapsis_epoch).velocity
-    r_p, v_p, _ = hyperbolic_periapsis_state(v_inf_in, rp, beta, v_body, mu)
+    planet0 = kernel.get_body_state(body, periapsis_epoch)
+    r_p, v_p, _ = hyperbolic_periapsis_state(v_inf_in, rp, beta, planet0.velocity, mu)
+    r_h0, v_h0 = planet0.position + r_p, planet0.velocity + v_p
 
     vin = float(np.linalg.norm(v_inf_in))
     # The boundary is crossed at the two-body crossing time; the solar tide moves the
@@ -222,22 +259,24 @@ def soi_passage(
     if track is None or not track.covers(t_in, t_out):
         track = PlanetTrack(kernel, body, t_in - 0.05 * dt, t_out + 0.05 * dt)
 
-    rmin_in = rmin_out = rp
-    if directions[0]:
-        r_in, v_in, rmin_in = _integrate(r_p, v_p, periapsis_epoch, t_in, mu, track, rtol, atol)
-    else:
-        r_in, v_in = propagate_kepler(r_p, v_p, -dt, mu)
-    if directions[1]:
-        r_out, v_out, rmin_out = _integrate(r_p, v_p, periapsis_epoch, t_out, mu, track, rtol, atol)
-    else:
-        r_out, v_out = propagate_kepler(r_p, v_p, dt, mu)
-
-    def heliocentric(r: np.ndarray, v: np.ndarray, t: float) -> tuple[np.ndarray, np.ndarray]:
-        s = kernel.get_body_state(body, t)
+    def kepler_half(sign: float) -> tuple[np.ndarray, np.ndarray]:
+        r, v = propagate_kepler(r_p, v_p, sign * dt, mu)
+        s = kernel.get_body_state(body, periapsis_epoch + sign * dt)
         return s.position + r, s.velocity + v
 
-    entry_pos, entry_vel = heliocentric(r_in, v_in, t_in)
-    exit_pos, exit_vel = heliocentric(r_out, v_out, t_out)
+    rmin_in = rmin_out = rp
+    if directions[0]:
+        entry_pos, entry_vel, rmin_in = _integrate(
+            r_h0, v_h0, periapsis_epoch, t_in, mu, track, rtol, atol
+        )
+    else:
+        entry_pos, entry_vel = kepler_half(-1.0)
+    if directions[1]:
+        exit_pos, exit_vel, rmin_out = _integrate(
+            r_h0, v_h0, periapsis_epoch, t_out, mu, track, rtol, atol
+        )
+    else:
+        exit_pos, exit_vel = kepler_half(1.0)
     return SOIPassage(
         body=body,
         periapsis_epoch=periapsis_epoch,
@@ -249,6 +288,46 @@ def soi_passage(
         exit_velocity=exit_vel,
         min_radius_km=min(rmin_in, rmin_out, rp),
     )
+
+
+def propagate_from_periapsis(
+    kernel: PhysicsKernel,
+    body: CelestialBody,
+    periapsis_epoch: float,
+    v_inf_in: np.ndarray,
+    rp: float,
+    beta: float,
+    t_end: float,
+    track: PlanetTrack | None = None,
+    rtol: float = 1e-12,
+    atol: float = 1e-6,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Heliocentric state at ``t_end`` of the flyby trajectory through a given periapsis.
+
+    The trajectory is anchored at the periapsis defined by the incoming excess
+    velocity, periapsis radius and B-plane angle, and integrated (forwards or
+    backwards) under planet + solar gravity with no sphere-of-influence cut-off.
+    This is the building block of the MGA-1DSM ``"three_body"`` flyby model, where
+    each half-leg between a periapsis and a DSM is integrated this way.
+    """
+    mu = GM[body.value]
+    if track is None or not track.covers(periapsis_epoch, t_end):
+        span = abs(t_end - periapsis_epoch)
+        lo, hi = min(periapsis_epoch, t_end), max(periapsis_epoch, t_end)
+        track = PlanetTrack(kernel, body, lo - 0.02 * span - 3600.0, hi + 0.02 * span + 3600.0)
+    planet0 = kernel.get_body_state(body, periapsis_epoch)
+    r_p, v_p, _ = hyperbolic_periapsis_state(v_inf_in, rp, beta, planet0.velocity, mu)
+    r, v, _ = _integrate(
+        planet0.position + r_p,
+        planet0.velocity + v_p,
+        periapsis_epoch,
+        t_end,
+        mu,
+        track,
+        rtol,
+        atol,
+    )
+    return r, v
 
 
 def patched_passage(
@@ -293,6 +372,7 @@ __all__ = [
     "SOIPassage",
     "hyperbolic_periapsis_state",
     "patched_passage",
+    "propagate_from_periapsis",
     "soi_crossing_time",
     "soi_passage",
 ]

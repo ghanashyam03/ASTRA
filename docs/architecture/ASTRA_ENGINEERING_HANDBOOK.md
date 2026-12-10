@@ -262,13 +262,13 @@ The codebase is validated against several reference cases (documented in the [Be
 ### Verification Categories
 *   **Experimentally Verified**: The Universal Variables Lambert solver, single-flyby deflection constraints, and patched-conics mission optimization.
 *   **Theoretically Supported**: Composable force perturbation models (J2, SRP, drag) and the CR3BP rotating frame transformations.
-*   **Planned Work**: Multi-revolution resonance loops (e.g. Venus-Venus transfers) and low-thrust trajectory integration.
+*   **Planned Work**: Low-thrust trajectory integration, and full N-body (all planets) propagation of complete tours.
 
 ---
 
 ## 9. Known Technical Debt
 
-1.  **Heliocentric SOI Discrepancies (High Severity)**: Speed convergence to $v_{\infty}$ asymptotes at the sphere of influence (SOI) boundary of giant planets (e.g., Jupiter) introduces a 2.6% velocity discrepancy ($\approx 260$ m/s mismatch). This is equal to or greater than the entire correction budget of typical outer-planet missions.
+1.  **Patched-Conic Error Outside MGA-1DSM (Medium Severity)**: The gated chain solver and MCTS planner still use zero-radius patched conics, whose error is largest at the giant planets (about 260 m/s of unspent planetary potential at Jupiter's SOI; see [phase4_6_readiness_gate.md](../validation/phase4_6_readiness_gate.md)). The MGA-1DSM solver's `three_body` model removes it by integrating Sun + planet over each half-leg with no SOI cut-off. Joining Sun-only arcs at a finite SOI radius does *not* remove it: the result then depends on the boundary radius.
 2.  **No Shadow models in SRP (Low Severity)**: Solar Radiation Pressure calculations assume the spacecraft is in constant sunlight, ignoring planetary eclipses.
 3.  **Constant Scale-Height Atmospheres (Low Severity)**: Atmospheric drag models use static exponential scale heights ($H$) and ignore diurnal and solar-cycle variations.
 
@@ -276,8 +276,8 @@ The codebase is validated against several reference cases (documented in the [Be
 
 ## 10. Future Roadmap
 
-1.  **Resonant Gravity Assist Loops (High Priority)**: Enable multi-revolution Lambert conics to solve 1:1 and 2:1 resonance loops (e.g., reproducing MESSENGER and Galileo).
-2.  **CR3BP Trajectory Patching (Medium Priority)**: Implement numerical transitions from heliocentric patched-conics to CR3BP integration inside the SOI of planetary bodies.
+1.  **MGA-1DSM for MESSENGER and Cassini (High Priority)**: The MGA-1DSM solver reproduces Galileo's VEEGA tour (including its 2:1 Earth resonance). Encode the MESSENGER and Cassini sequences as MGA-1DSM problems and validate them the same way.
+2.  **Three-Body Model in the Chain Solver and MCTS (Medium Priority)**: Reuse the Sun + planet half-leg propagation (`astra.physics.soi_flyby`) outside MGA-1DSM.
 3.  **SRP Umbra / Penumbra Shadows (Low Priority)**: Integrate analytical shadow cylinders to model Solar Radiation Pressure drops during planetary eclipses.
 
 ---
