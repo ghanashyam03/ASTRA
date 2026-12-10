@@ -382,9 +382,9 @@ ASTRA exposes a standard, high-performance FastAPI web application layer to quer
 *   **DuckDB Trajectory Persistent Storage**:
     *   **Development / Production Default**: Optimization results and computed trajectory details automatically persist to `data/astra.duckdb` locally.
     *   **Testing Mode**: When running integration tests, ASTRA overrides the store to run strictly inside a transient, fast in-memory DuckDB environment (`:memory:`).
-*   **In-Memory Job Tracking (Non-persistent)**:
-    *   Long-running optimization requests (`POST /v1/missions/optimize`) are queued to FastAPI `BackgroundTasks` as an asynchronous job.
-    *   **Crucial Limitation**: The active optimization job state is held strictly in an in-memory dictionary. Active/historical job records and status logs **do not persist** across server restarts.
+*   **Persistent Job Tracking**:
+    *   Long-running optimization requests (`POST /v1/missions/optimize`) run as FastAPI `BackgroundTasks`, and their status, results and errors are stored in a `jobs` table in the same DuckDB database (`JobStore`), so job records survive server restarts.
+    *   A job that was still `queued` or `running` when the server stopped cannot resume, because its background task ended with the process. At the next startup it is marked `failed` with an explicit "interrupted" error, so clients polling it get a definitive answer instead of waiting forever. Resubmit such jobs.
 
 ### API Limitations
 *   **Single-Worker/Thread Handoff**: The global, in-memory SPICE physics kernel loads dynamically at startup and behaves as a singleton worker resource.

@@ -124,7 +124,7 @@ def test_trajectory_store_save_and_retrieve() -> None:
 
 
 def test_sensitivity_and_pareto_endpoints(client: TestClient) -> None:
-    from astra.api.app import _jobs, get_store
+    from astra.api.app import get_job_store, get_store
 
     # Save a mock trajectory
     s1 = OrbitalState(
@@ -150,13 +150,14 @@ def test_sensitivity_and_pareto_endpoints(client: TestClient) -> None:
 
     # Inject a completed job
     mock_job_id = "test-job-uuid-123"
-    _jobs[mock_job_id] = {
-        "status": "complete",
-        "job_id": mock_job_id,
-        "best_trajectory_id": tid,
-        "mission_id": "test_mission_validation",
-        "mission_yaml": open("data/benchmarks/earth_mars_2031.yaml").read(),
-    }
+    jobs = get_job_store()
+    jobs.create(mock_job_id, EARTH_MARS_YAML)
+    jobs.update(
+        mock_job_id,
+        status="complete",
+        best_trajectory_id=tid,
+        mission_id="test_mission_validation",
+    )
 
     # Test sensitivity endpoint
     resp = client.get(f"/v1/missions/{mock_job_id}/sensitivity")

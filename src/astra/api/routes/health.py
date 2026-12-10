@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from astra import __version__
-from astra.api.dependencies import _jobs, get_kernel, get_store
+from astra.api.dependencies import get_job_store, get_kernel, get_store
 from astra.api.schemas.responses import HealthResponse
 from astra.physics.kernel import PhysicsKernel
 
@@ -62,10 +62,8 @@ async def metrics() -> dict[str, Any]:
         result["storage"] = {"status": "unavailable"}
 
     try:
-        result["active_jobs"] = len(
-            [v for v in _jobs.values() if v.get("status") in ("queued", "running")]
-        )
+        result["active_jobs"] = get_job_store().count_active()
     except Exception:
-        pass
+        result["active_jobs"] = None
 
     return result
