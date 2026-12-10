@@ -116,7 +116,7 @@ To maintain the scientific credibility of ASTRA, validations are classified into
     *   Maneuvers: Exactly 2 (TMI and MOI).
     *   Multi-revolution: Verify cheaper 1-rev and 2-rev conics on long TOF windows.
 *   **Expected Outputs**:
-    *   Standard optimal $\Delta v$: $\approx 6.27$ km/s (departure: $3.69$ km/s, arrival: $2.58$ km/s).
+    *   Standard optimal $\Delta v$: $\approx 5.32$ km/s (best of 45 runs in [neural_speedup_benchmark.json](validation/neural_speedup_benchmark.json); ~210-day transfer departing late 2031).
     *   Long TOF optimal multi-rev $\Delta v$: $\approx 14.29$ km/s (compared to single-rev $44.4$ km/s).
 *   **Runtime Characteristics**: $\approx 10 - 20$ seconds (or $< 5$ seconds with neural pre-filtering enabled).
 *   **Limitations & Simplifications**: Standard 2-impulse interplanetary transfer model.

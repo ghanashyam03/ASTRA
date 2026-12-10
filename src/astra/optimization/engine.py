@@ -308,7 +308,7 @@ def optimize_mission_bayesian(
     warm_start_trials: list[dict[str, float]] = []
 
     if pinn is not None and pinn.is_trained():  # type: ignore[attr-defined]
-        logger.info("pinn_warmstart_begin", k=pinn_warm_start_k)  # type: ignore[call-arg]
+        logger.info("PINN warm start: seeding %d candidates", pinn_warm_start_k)
         # Generate a fine grid of candidate points
         n_grid = max(pinn_warm_start_k * 20, 1000)
         rng = np.random.default_rng(seed)
@@ -373,10 +373,10 @@ def optimize_mission_bayesian(
                     }
                 )
             logger.info(
-                "pinn_warmstart_complete",
-                n_candidates=len(warm_start_trials),
-                min_pred_dv=float(dv_preds[best_in_valid[0]]),
-            )  # type: ignore[call-arg]
+                "PINN warm start: %d candidates queued (best predicted dv %.4f km/s)",
+                len(warm_start_trials),
+                float(dv_preds[best_in_valid[0]]),
+            )
 
     # ─── Enqueue warm-start trials ─────────────────────────────────────────────
     for ws in warm_start_trials:
@@ -976,7 +976,11 @@ def optimize_mission_pinn_accelerated(
     from astra.neural.pinn import LambertPINN
     from astra.neural.training.pipeline import generate_pinn_dataset
 
-    logger.info("pinn_accel_start", mission_id=mission.mission_id, train_samples=pinn_train_samples)  # type: ignore[call-arg]
+    logger.info(
+        "PINN-accelerated optimization of %s: generating %d training samples",
+        mission.mission_id,
+        pinn_train_samples,
+    )
 
     # Step 1: Generate training data
     X, dv_y, r1_norms, r2_norms, tof_s = generate_pinn_dataset(
@@ -1003,8 +1007,10 @@ def optimize_mission_pinn_accelerated(
         batch_size=128,
     )
     logger.info(
-        "pinn_accel_trained", final_loss=losses[-1] if losses else -1.0, n_epochs=pinn_epochs
-    )  # type: ignore[call-arg]
+        "PINN trained for %d epochs (final loss %.6g)",
+        pinn_epochs,
+        losses[-1] if losses else float("nan"),
+    )
 
     # Step 3: Warm-start Bayesian search with PINN
     return optimize_mission_bayesian(
