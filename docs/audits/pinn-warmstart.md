@@ -346,6 +346,8 @@ def optimize_mission_pinn_accelerated(
 
 ## 6. Calculations
 
+> **Correction (superseded):** the speed-ups below compare PINN warm start at **1000** trials with standard Bayesian search at **2000** trials, so they measure the effect of halving the trial budget, not of the PINN. At equal budgets the PINN warm start is 1.18–1.77× *slower* than plain Bayesian search, with no quality gain. See [neural_speedup_benchmark.md](../validation/neural_speedup_benchmark.md).
+
 * **Speedup** ($standard\_runtime / pinn\_runtime$):
   * **Earth→Mars 2031**: 1.935x (93.5% speedup)
   * **Earth→Venus 2031**: 1.908x (90.8% speedup)
@@ -359,7 +361,7 @@ def optimize_mission_pinn_accelerated(
 
 ## 7. Final Verdict
 
-**Verdict**: **A) MERGE**
+**Verdict**: **A) MERGE** (as an optional, experimental strategy; the performance rationale below is superseded by the equal-budget benchmark in [neural_speedup_benchmark.md](../validation/neural_speedup_benchmark.md))
 
 ### Rationale:
 1. **Measured Performance Improvements**: Across all three test suites, using PINN warm-start with only **1000 trials** achieved nearly identical trajectory quality compared to the standard Bayesian search with **2000 trials** (with less than $0.37\%$ variation in final $\Delta v$ values).

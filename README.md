@@ -259,7 +259,9 @@ if result.converged and result.best_trajectory:
     print(f"Refinement Improvement: {result.refinement_improvement_km_s:.4f} km/s")
 ```
 ### 6. Neural Pre-filtering Layer (Neural Acceleration)
-ASTRA implements a neural-network pre-filtering layer to accelerate global trajectory optimization by skipping expensive physics computations for regions of the parameter space that are highly unlikely to be feasible.
+ASTRA implements an experimental neural-network pre-filtering layer that tries to skip physics computations in regions of the parameter space that are unlikely to be feasible.
+
+> **Measured result:** at equal trial budgets on three direct transfers (Earth→Mars 2031, Mars Odyssey 2001, MRO 2005; 5 seeds each), neither neural strategy is faster than plain Bayesian search. The pre-filter was 1.02–1.50× slower and the PINN warm start 1.18–1.77× slower, with no measurable gain in solution quality, because training costs 500 physics evaluations that pruning never recovers. See [neural_speedup_benchmark.md](docs/validation/neural_speedup_benchmark.md). Plain Bayesian search remains the recommended default.
 
 #### The Neural Surrogate Interface
 All neural components implement the abstract `NeuralSurrogate` interface, which enforces that `requires_physics_validation` strictly returns `True`. This ensures that every trajectory suggested by the neural layer is fully verified by the double-precision physics core (patched-conics and the Lambert solver) before acceptance, preventing unphysical or inaccurate results from entering the mission plan.
@@ -280,7 +282,7 @@ Dividing planetary distances `r1_AU` and `r2_AU` by `5.0` and clipping onto `[0,
 #### Pretraining and Search Filtering
 *   **Feasibility Boundary**: The target feasibility label is defined as a total $\Delta v < 15.0$ km/s.
 *   **Optuna Integration**: For the first 100 trials, global search explores the objective landscape freely. Starting at trial 100, the search engine queries planetary states at `dep` and `dep + tof`, computes the 8 geometric features, and queries the `FeasibilityClassifier`.
-*   **Pruning**: If the predicted feasibility probability is below `0.3`, the physics call is skipped, pruning the branch immediately with a penalty cost. This avoids running the Lambert solver on infeasible transfers, saving 40-70% of evaluation time.
+*   **Pruning**: If the predicted feasibility probability is below `0.3`, the physics call is skipped, pruning the branch immediately with a penalty cost. In the benchmark above this pruned at most ~14% of the optimizer's physics calls (Earth→Mars) and none on the Mars Odyssey and MRO problems.
 *   **Online Updates**: The classifier updates online based on the simulator feedback from every actual physics execution, adapting to local variations.
 
 #### Evaluation Metrics
@@ -653,10 +655,10 @@ ASTRA supports 7 trajectory optimization strategies tailored for different plane
 
 1. **Bayesian Optimization (`bayesian`)**: Trajectory search powered by Tree-structured Parzen Estimators (TPE) via Optuna to navigate multi-dimensional launch windows.
 2. **Hybrid Optimization (`hybrid`)**: Combines global Bayesian exploration with local gradient-based optimization (L-BFGS-B) to refine the top candidate trajectory windows.
-3. **Neural Pre-filtering (`neural`)**: Active classifier-guided search that uses geometric features and a `FeasibilityClassifier` surrogate to prune infeasible transfer regions, reducing Lambert solver queries.
+3. **Neural Pre-filtering (`neural`)**: Experimental classifier-guided search that uses geometric features and a `FeasibilityClassifier` surrogate to prune infeasible transfer regions (measured: no speed-up on direct transfers; see the neural benchmark report).
 4. **Discrete sequence search (`mcts`)**: Trajectory sequence planner utilizing Monte Carlo Tree Search to explore planetary flyby paths and optimal synodic schedules.
 5. **Gravity Deflection (`flyby`)**: Deflection optimization for powered and unpowered flybys, satisfying minimum periapsis clearances.
-6. **PINN Acceleration (`pinn`)**: Deep ensemble Cartesian velocity prediction utilizing Physics-Informed Neural Networks with conservation loss residuals and epistemic uncertainty-aware active learning.
+6. **PINN Warm Start (`pinn`)**: Experimental deep-ensemble Cartesian velocity prediction using Physics-Informed Neural Networks with conservation loss residuals and epistemic uncertainty-aware active learning (measured: slower than plain Bayesian search at equal budget).
 7. **Gated Chain Optimization (`chain_gated`)**: Multi-leg trajectory chain optimization over departure epoch and leg TOFs, enforcing strict physical deflection feasibility via `optimize_mission_chain` and the gated chain resolver.
 
 ## Running the Acceptance Test
@@ -677,7 +679,7 @@ uv run pytest tests/benchmark/test_full_system_acceptance.py -v -m slow
 | 4 | Mars Odyssey (2001) | Historical Mission-Inspired | $\approx 5.75$ km/s |
 | 5 | Mars Reconnaissance Orbiter (2005) | Historical Mission-Inspired | C3 departure energy $\approx 16.84\text{ km}^2/\text{s}^2$ |
 | 6 | Lunar Free-Return Trajectory | Historical Mission-Inspired | Feasible outbound Apollo-class transfer ($\approx 3$ days TOF) |
-| 7 | Earth-Mars 2031 (Standard) | Benchmark Validation | $3.0 < \Delta v < 8.0$ km/s (Optimal: $\approx 6.27$ km/s) |
+| 7 | Earth-Mars 2031 (Standard) | Benchmark Validation | $3.0 < \Delta v < 8.0$ km/s (best found: $\approx 5.32$ km/s) |
 | 8 | Earth-Mars 2031 (Long TOF) | Benchmark Validation | Multi-rev optimal $\Delta v \approx 14.29$ km/s |
 | 9 | Earth-Venus-Mars 2032 Flyby | Multi-body Gravity-Assist | Total $\Delta v < 9.0$ km/s, Venus periapsis $> 300$ km |
 | 10 | Regression Lock | Regression Prevention | Standard Earth-Mars 2031 $\Delta v$ within $\pm 2\%$ of baseline |
