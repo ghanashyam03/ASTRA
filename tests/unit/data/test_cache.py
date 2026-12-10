@@ -3,6 +3,20 @@ from pathlib import Path
 from astra.data.cache import EphemerisCache, _quantize_epoch
 
 
+def test_default_cache_matches_epochs_exactly() -> None:
+    import numpy as np
+
+    cache = EphemerisCache(max_entries=100)
+    assert cache.quantization_seconds == 0.0
+    assert _quantize_epoch(12345.678, 0.0) == 12345.678
+    cache.put("MARS", 0.0, "ECLIPJ2000", "SUN", np.ones(3), np.ones(3))
+    # A different epoch must never be served from the cache by default: a state 30 s
+    # stale is ~900 km off for Earth.
+    assert cache.get("MARS", 1e-3, "ECLIPJ2000", "SUN") is None
+    assert cache.get("MARS", 30.0, "ECLIPJ2000", "SUN") is None
+    assert cache.get("MARS", 0.0, "ECLIPJ2000", "SUN") is not None
+
+
 def test_epoch_quantization() -> None:
     q = 60.0
     assert _quantize_epoch(0.0, q) == 0.0
@@ -43,11 +57,11 @@ def test_cache_lru_eviction() -> None:
 def test_cache_epoch_quantization_collapses_nearby_epochs() -> None:
     import numpy as np
 
-    cache = EphemerisCache(max_entries=100)
+    cache = EphemerisCache(max_entries=100, quantization_seconds=60.0)
     pos = np.array([1.0, 2.0, 3.0])
     vel = np.array([0.1, 0.2, 0.3])
     cache.put("MARS", 0.0, "ECLIPJ2000", "SUN", pos, vel)
-    # epoch 30.0 quantizes to 0.0 — should be a cache hit
+    # Approximate mode (opt-in): epoch 30.0 quantizes to 0.0 and hits the entry.
     result = cache.get("MARS", 30.0, "ECLIPJ2000", "SUN")
     assert result is not None, "Nearby epoch should hit quantized cache entry"
 
